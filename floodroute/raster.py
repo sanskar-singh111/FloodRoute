@@ -47,6 +47,7 @@ class Grid:
     res: float  # pixel size (degrees)
     width: int
     height: int
+    crs: str = CRS  # degrees for EPSG:4326, metres for a projected CRS
 
     @property
     def transform(self) -> Affine:
@@ -64,6 +65,16 @@ def make_grid(bounds: tuple[float, float, float, float], scale_m: float) -> Grid
     return Grid(x0, y0, res, width, height)
 
 
+def make_grid_projected(bounds: tuple[float, float, float, float], scale_m: float, crs: str) -> Grid:
+    """Grid of scale_m x scale_m cells in a projected CRS (metres), snapped to multiples of scale_m."""
+    west, south, east, north = bounds
+    x0 = math.floor(west / scale_m) * scale_m
+    y0 = math.ceil(north / scale_m) * scale_m
+    width = math.ceil((east - x0) / scale_m)
+    height = math.ceil((y0 - south) / scale_m)
+    return Grid(x0, y0, float(scale_m), width, height, crs)
+
+
 def _looks_too_large(message: str) -> bool:
     m = message.lower()
     return any(h in m for h in TOO_LARGE_HINTS)
@@ -72,7 +83,7 @@ def _looks_too_large(message: str) -> bool:
 def _fetch_tile(image: ee.Image, grid: Grid, col: int, row: int, w: int, h: int, path: Path):
     params = {
         "format": "GEO_TIFF",
-        "crs": CRS,
+        "crs": grid.crs,
         "crs_transform": [grid.res, 0, grid.x0 + col * grid.res, 0, -grid.res, grid.y0 - row * grid.res],
         "dimensions": [w, h],
     }

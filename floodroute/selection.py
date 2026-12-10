@@ -145,3 +145,28 @@ def select_scenes(before: list[Scene], after: list[Scene]) -> Selection:
         before_from_ms=lo,
         before_to_ms=hi,
     )
+
+
+def extend_to_area(district_sel: Selection, before: list[Scene], after: list[Scene]) -> Selection:
+    """Images for a larger analysis area, keeping the district's pass, track and dates.
+
+    `before` and `after` are the scenes that intersect the larger area. Only scenes on
+    the district's pass and track are considered, and select_scenes is applied to them;
+    slices that touch only the buffer are added this way. The dates must not change:
+    if they do, the district selection would no longer describe the result, so stop.
+    """
+    same = lambda s: s.orbit_pass == district_sel.orbit_pass and s.track == district_sel.track  # noqa: E731
+    sel = select_scenes([s for s in before if same(s)], [s for s in after if same(s)])
+    if (sel.orbit_pass, sel.track) != (district_sel.orbit_pass, district_sel.track):
+        raise SelectionError(f"Analysis-area selection changed pass/track: {sel.orbit_pass}/{sel.track}")
+    if sel.after_dates != district_sel.after_dates or sel.before_dates != district_sel.before_dates:
+        raise SelectionError(
+            f"The buffered analysis area gives different dates (before {sel.before_dates}, after "
+            f"{sel.after_dates}) from the district (before {district_sel.before_dates}, after "
+            f"{district_sel.after_dates}). Use a smaller --buffer-km or narrower windows."
+        )
+    missing = {s.image_id for s in district_sel.after_scenes + district_sel.before_scenes} - {
+        s.image_id for s in sel.after_scenes + sel.before_scenes}
+    if missing:
+        raise SelectionError(f"District images missing from the analysis-area selection: {sorted(missing)}")
+    return sel

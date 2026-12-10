@@ -115,6 +115,32 @@ def assess(G: nx.MultiGraph, base, targets: dict, factor: float = DETOUR_FACTOR)
     return out
 
 
+def route_all(G: nx.MultiGraph, base) -> dict:
+    """Distances from base to EVERY node, for many targets at once (same rules as assess).
+
+    Returns {"normal": {node: m}, "dry": {node: m}, "uses_unknown": {node: bool},
+    "dry_graph": D, "preds": preds}. uses_unknown[n] is True when the dry route that
+    assess() would report (predecessor chain preds[n][0], shortest parallel edge per
+    step) uses an unknown road.
+    """
+    D = dry_graph(G)
+    normal = nx.single_source_dijkstra_path_length(G, base, weight="length")
+    preds, dry = nx.dijkstra_predecessor_and_distance(D, base, weight="length")
+    uses = {base: False}
+    for start in dry:
+        chain = []
+        n = start
+        while n not in uses:
+            chain.append(n)
+            n = preds[n][0]
+        flag = uses[n]
+        for m in reversed(chain):
+            _, d = best_edge(D, preds[m][0], m)
+            flag = flag or d.get("status") == UNKNOWN
+            uses[m] = flag
+    return {"normal": normal, "dry": dry, "uses_unknown": uses, "dry_graph": D, "preds": preds}
+
+
 def explain(G: nx.MultiGraph, base, node) -> dict:
     """Which likely_blocked edges cause a place's status.
 
@@ -314,7 +340,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv=None) -> None:
     args = build_parser().parse_args(argv)
     data_dir = Path(args.data_dir)
-    out_dir, polygon, G, edges = load_and_classify(args)
+    out_dir, polygon, _, G, edges = load_and_classify(args)
     snap = Snapper(G, edges)
 
     # Base
@@ -384,7 +410,9 @@ def main(argv=None) -> None:
         "base": {"lat": lat, "lon": lon, "source": how, "node": str(base), "snap_m": round(base_dist, 1),
                  "touches_likely_blocked": bool(touching)},
         "roads": rsum,
-        "places": {"total": len(places), "by_status": counts,
+        "places": {"role": "secondary output: OSM place nodes are sparse (about 58 for ~1,000 villages); "
+                           "the building-based results are in settlements.geojson / settlements.json",
+                   "total": len(places), "by_status": counts,
                    "route_uses_unknown_roads": unknown_routes,
                    "non_node_place_features_ignored": non_nodes},
         "top_cut_off": [

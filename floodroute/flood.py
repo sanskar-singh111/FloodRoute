@@ -19,6 +19,7 @@ from pathlib import Path
 import numpy as np
 
 from . import __version__
+from .area import BUFFER_KM
 from .selection import Window, ms_to_date, parse_window
 
 OUTPUT_SCALE_M = 20
@@ -30,6 +31,8 @@ is EXCLUDED: '--after 2026-08-10 2026-08-11' means 10 August only.
 
 Earth Engine project: set EE_PROJECT in a .env file in the current folder.
 Outputs go to outputs/<district>_<after image date>/.
+The masks cover the district buffered by --buffer-km (default 5 km); every printed
+area is for the true district only.
 Results are radar estimates, not validated against ground truth.
 """
 
@@ -51,6 +54,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--after", nargs=2, required=True, metavar=("START", "END"),
         help="After (flood) window; END is excluded",
     )
+    p.add_argument("--buffer-km", type=float, default=BUFFER_KM,
+                   help=f"Map water this far beyond the district line, km (default {BUFFER_KM:g}); "
+                        "areas are still reported for the district only")
     p.add_argument("--outdir", default="outputs", help="Parent folder for results (default: outputs)")
     return p
 
@@ -101,7 +107,10 @@ def slug(text: str) -> str:
 
 
 def run(args) -> dict:
-    from . import earth, raster
+    import ee
+    from shapely.geometry import mapping, shape
+
+    from . import area, earth, raster
 
     log = raster.log_stderr
     before: Window = args.before_window
@@ -113,15 +122,23 @@ def run(args) -> dict:
     # 2. District
     log(f"Finding {args.district}, {args.state} in {earth.GAUL_LEVEL2} ...")
     try:
-        aoi = earth.find_district(args.state, args.district)
+        district_ee = earth.find_district(args.state, args.district)
     except earth.DistrictNotFound as e:
         sys.exit(str(e))
+    district_geojson = district_ee.getInfo()
+    district = shape(district_geojson)
+    area.save_district(area.DATA_DIR / f"{slug(args.district)}_{slug(args.state)}_gaul2025.geojson",
+                       district_geojson, args.state, args.district, earth.GAUL_LEVEL2)
+    analysis = area.analysis_polygon(district, args.buffer_km)
+    aoi = ee.Geometry(json.loads(json.dumps(mapping(analysis))), None, False)  # planar lon/lat, like the local polygon
+    log(f"  analysis area = district + {args.buffer_km:g} km buffer")
 
-    # 3. Images
+    # 3. Images: pass, track and dates from the district (as in Week 1); slices for the analysis area
     log("Selecting Sentinel-1 images ...")
+    s1_district = earth.s1_collection(district_ee)
     s1 = earth.s1_collection(aoi)
     try:
-        sel = earth.select_images(s1, before, after)
+        district_sel, sel = earth.select_images_for_area(s1_district, s1, before, after)
     except earth.SelectionError as e:
         sys.exit(str(e))
     before_images, after_images = earth.selected_collections(s1, sel, before, after)
@@ -131,15 +148,14 @@ def run(args) -> dict:
         f"({len(sel.before_scenes)} slices), after {sel.after_dates} ({len(sel.after_scenes)} slices)"
     )
 
-    # 4. Water layers
+    # 4. Water layers, for the whole analysis area
     water_after, new_water = earth.water_layers(before_images, after_images, aoi)
     nodata = earth.no_data(before_images, after_images, aoi)
     image = earth.mask_image(water_after, new_water, nodata)
 
-    # Download on a fixed 20 m grid covering the district
-    coords = aoi.bounds().coordinates().get(0).getInfo()
-    xs, ys = [c[0] for c in coords], [c[1] for c in coords]
-    grid = raster.make_grid((min(xs), min(ys), max(xs), max(ys)), OUTPUT_SCALE_M)
+    # Download on a fixed 20 m grid covering the analysis area (same pixel lattice as Week 1)
+    grid = raster.make_grid(analysis.bounds, OUTPUT_SCALE_M)
+    inside = area.inside_mask(district, grid)
 
     out_dir = Path(args.outdir) / f"{slug(args.district)}_{sel.after_dates[0]}"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -153,7 +169,8 @@ def run(args) -> dict:
     nodata_px = bands == raster.NODATA
     if not np.array_equal(nodata_px[0], nodata_px[1]):
         raise RuntimeError("No-data pixels differ between water_after and new_water")
-    nodata_ha = raster.mask_area_ha(bands[0], grid, value=raster.NODATA)
+    nodata_ha = area.mask_area_in_ha(bands[0], grid, inside, value=raster.NODATA)
+    nodata_area_ha = raster.mask_area_ha(bands[0], grid, value=raster.NODATA)
 
     results = {}
     for i, name in enumerate(["water_after", "new_water"]):
@@ -165,10 +182,12 @@ def run(args) -> dict:
         log(f"Polygonising {name} ...")
         gdf = raster.polygonise(mask, grid, MIN_POLYGON_HA)
         raster.write_geojson(gdf, out_dir / f"{name}.geojson")
+        in_district = gdf.intersects(district)
         results[name] = {
-            "area_ha": raster.mask_area_ha(mask, grid),
-            "polygon_area_ha": float(gdf["area_ha"].sum()),
-            "polygon_count": int(len(gdf)),
+            "area_ha": area.mask_area_in_ha(mask, grid, inside),
+            "analysis_area_ha": raster.mask_area_ha(mask, grid),
+            "polygon_area_ha": area.clip_polygons_area_ha(gdf[in_district], district),
+            "polygon_count": int(in_district.sum()),
         }
 
     record = {
@@ -200,6 +219,12 @@ def run(args) -> dict:
             "area_method": f"pixel areas on the WGS84 ellipsoid ({raster.EQUAL_AREA_CRS})",
             "mask_values": {"0": "not water", "1": "water", str(raster.NODATA): "no radar data (before or after)"},
             "after_images_rule": "same pass and same relative orbit (track) as the before images",
+            "analysis_buffer_km": args.buffer_km,
+            "analysis_area": f"district polygon buffered by {args.buffer_km:g} km in {area.utm_crs(district)}",
+            "statistics_area": "true district only: pixels whose centre is inside the district polygon; "
+                               "polygon areas clipped to the district",
+            "selection_rule": "pass, track and dates chosen from images over the district (Week 1 rule); "
+                              "every slice on that track and those dates over the analysis area is used",
         },
         "selection": {
             "pass": sel.orbit_pass,
@@ -212,6 +237,9 @@ def run(args) -> dict:
             ],
             "before_images": [s.image_id for s in sel.before_scenes],
             "after_images": [s.image_id for s in sel.after_scenes],
+            "slices_added_for_buffer": sorted(
+                {s.image_id for s in sel.before_scenes + sel.after_scenes}
+                - {s.image_id for s in district_sel.before_scenes + district_sel.after_scenes}),
         },
         "grid": {
             "crs": raster.CRS,
@@ -226,8 +254,15 @@ def run(args) -> dict:
             "surface_water_after_in_polygons_gte_min": round(results["water_after"]["polygon_area_ha"], 1),
             "new_water_in_polygons_gte_min": round(results["new_water"]["polygon_area_ha"], 1),
             "no_radar_data": round(nodata_ha, 1),
+            "district": round(float((inside.sum(axis=1) * raster.row_pixel_area_ha(grid)).sum()), 1),
         },
-        "polygon_counts": {
+        "analysis_area_ha": {
+            "note": "whole buffered analysis area, for reference only",
+            "surface_water_after": round(results["water_after"]["analysis_area_ha"], 1),
+            "new_water": round(results["new_water"]["analysis_area_ha"], 1),
+            "no_radar_data": round(nodata_area_ha, 1),
+        },
+        "polygon_counts_touching_district": {
             "surface_water_after": results["water_after"]["polygon_count"],
             "new_water": results["new_water"]["polygon_count"],
         },
@@ -247,6 +282,8 @@ def print_summary(rec: dict) -> None:
     print(f"Surface water, after (ha):  {areas['surface_water_after']:,.0f}")
     print(f"New water (ha):             {areas['new_water']:,.0f}")
     print(f"No radar data (ha):         {areas['no_radar_data']:,.0f}  (saved as 255 in both tifs)")
+    print(f"(areas are inside the district only; masks cover the district + "
+          f"{rec['settings']['analysis_buffer_km']:g} km)")
     print(f"Saved to:                   {rec['_out_dir']}/  (radar estimate, not validated)")
 
 

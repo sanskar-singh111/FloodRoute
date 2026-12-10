@@ -6,7 +6,7 @@ import difflib
 
 import ee
 
-from .selection import Selection, Window, parse_rows, select_scenes
+from .selection import Selection, SelectionError, Window, extend_to_area, parse_rows, select_scenes  # noqa: F401
 
 # ---------------- 1. Settings (same values as the Code Editor script) ----------------
 GAUL_LEVEL2 = "FAO/GAUL/2025/level2"
@@ -96,6 +96,18 @@ def select_images(s1, before: Window, after: Window, fetch=fetch_scene_rows) -> 
     return select_scenes(parse_rows(raw["before"]), parse_rows(raw["after"]))
 
 
+def select_images_for_area(s1_district, s1_area, before: Window, after: Window,
+                           fetch=fetch_scene_rows) -> tuple[Selection, Selection]:
+    """Pass/track/dates chosen from the district (as in Week 1); images taken for the area.
+
+    Returns (district_selection, area_selection).
+    """
+    district_sel = select_images(s1_district, before, after, fetch)
+    raw = fetch(s1_area, before, after)
+    area_sel = extend_to_area(district_sel, parse_rows(raw["before"]), parse_rows(raw["after"]))
+    return district_sel, area_sel
+
+
 def selected_collections(s1, sel: Selection, before: Window, after: Window):
     """Rebuild the chosen collections in Earth Engine with the same filters as the JS."""
     s1_pass = s1.filter(ee.Filter.eq("orbitProperties_pass", sel.orbit_pass))
@@ -170,3 +182,33 @@ def mask_image(water_after, new_water, nodata=None) -> ee.Image:
             band = band.where(nodata, NODATA)
         bands.append(band)
     return ee.Image.cat(bands).rename(["water_after", "new_water"]).toByte()
+
+
+# ---------------- Week 2.5: Open Buildings v3 count grid ----------------
+OPEN_BUILDINGS = "GOOGLE/Research/open-buildings/v3/polygons"
+MIN_BUILDING_CONFIDENCE = 0.75
+
+
+def building_centroids(area: ee.Geometry, min_confidence: float = MIN_BUILDING_CONFIDENCE):
+    """Open Buildings v3 centroids (the dataset's longitude_latitude point) inside `area`,
+    confidence >= min_confidence, each with n = 1."""
+    polys = (
+        ee.FeatureCollection(OPEN_BUILDINGS)
+        .filterBounds(area)
+        .filter(ee.Filter.gte("confidence", min_confidence))
+    )
+    pts = polys.map(lambda f: ee.Feature(ee.Geometry(f.get("longitude_latitude")), {"n": 1}))
+    return pts.filterBounds(area)
+
+
+def building_count_image(area: ee.Geometry, district: ee.Geometry,
+                         min_confidence: float = MIN_BUILDING_CONFIDENCE) -> ee.Image:
+    """Two bands of building counts per output pixel (evaluated on the download grid):
+
+    buildings              centroids inside the analysis area
+    buildings_in_district  centroids inside the true district
+    """
+    pts = building_centroids(area, min_confidence)
+    allb = pts.reduceToImage(["n"], ee.Reducer.sum()).unmask(0)
+    ind = pts.filterBounds(district).reduceToImage(["n"], ee.Reducer.sum()).unmask(0)
+    return ee.Image.cat([allb, ind]).rename(["buildings", "buildings_in_district"]).toUint16()

@@ -138,3 +138,28 @@ def test_closest_district_names():
     assert earth.closest_names("Golghat", names)[0] == "Golaghat"
     assert earth.closest_names("golaghat", names)[0] == "Golaghat"
     assert earth.closest_names("Xyz", names) == sorted(names)
+
+
+# ---------------------------------------------------------------- Week 2.5: buffered analysis area
+
+def test_extend_to_area_adds_slices_on_the_same_track_only():
+    from floodroute.selection import extend_to_area, select_scenes
+
+    district = select_scenes(parse_rows(GOLAGHAT_BEFORE), parse_rows(GOLAGHAT_AFTER))
+    extra_after = row("S1A_D4_0810_extra", "2026-08-10T23:32:00", "DESCENDING", 4)
+    other_track = row("S1A_D150_0810", "2026-08-10T00:01:00", "DESCENDING", 150)  # earlier, other track
+    area = extend_to_area(district, parse_rows(GOLAGHAT_BEFORE),
+                          parse_rows(GOLAGHAT_AFTER + [extra_after, other_track]))
+    assert (area.orbit_pass, area.track) == (district.orbit_pass, district.track)
+    assert area.after_dates == district.after_dates
+    assert "S1A_D4_0810_extra" in {s.image_id for s in area.after_scenes}
+    assert "S1A_D150_0810" not in {s.image_id for s in area.after_scenes}
+
+
+def test_extend_to_area_stops_if_the_dates_change():
+    from floodroute.selection import extend_to_area, select_scenes
+
+    district = select_scenes(parse_rows(GOLAGHAT_BEFORE), parse_rows(GOLAGHAT_AFTER))
+    later_before = row("S1A_D4_0730_buffer_only", "2026-07-30T23:31:10", "DESCENDING", 4)
+    with pytest.raises(SelectionError, match="different dates"):
+        extend_to_area(district, parse_rows(GOLAGHAT_BEFORE + [later_before]), parse_rows(GOLAGHAT_AFTER))

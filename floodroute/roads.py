@@ -1,7 +1,8 @@
 """FloodRoute Week 2: road status from the Week 1 water mask.
 
-Downloads the OpenStreetMap drivable road network for a GAUL district with OSMnx
-(cached in data/), then samples the unfiltered water_after.tif along every road
+Downloads the OpenStreetMap drivable road network for the analysis area (the GAUL
+district buffered by the same distance as the Week 1 masks, 5 km by default) with
+OSMnx (cached in data/), then samples the unfiltered water_after.tif along every road
 edge, about every 10 m, and gives each edge a status:
 
     likely_blocked  water covers at least MIN_WATER_RUN_M (40 m) of continuous road:
@@ -9,6 +10,8 @@ edge, about every 10 m, and gives each edge a status:
                     the edge is water (short edges under 40 m)
     unknown         any sample is no-data (255) and the edge is not likely_blocked
     open            otherwise
+
+Road lengths are reported for the part of each edge inside the true district only.
 
 Example:
     python -m floodroute.roads --state Assam --district Golaghat --after-date 2026-08-10
@@ -28,7 +31,10 @@ import networkx as nx
 import numpy as np
 import rasterio
 import shapely
-from shapely.geometry import LineString, mapping, shape
+from shapely.geometry import LineString
+
+from .area import analysis_polygon, length_inside_m
+from .area import district_polygon  # noqa: F401  (re-exported for older callers)
 
 NODATA = 255
 SAMPLE_SPACING_M = 10.0
@@ -91,31 +97,6 @@ def require_flood_outputs(state: str, district: str, after_date: str, root: Path
     return out
 
 
-def district_polygon(state: str, district: str, data_dir: Path = DATA_DIR):
-    """GAUL 2025 level-2 polygon, fetched from Earth Engine once and cached as GeoJSON."""
-    path = data_dir / f"{slug(district)}_{slug(state)}_gaul2025.geojson"
-    if path.exists():
-        return shape(json.loads(path.read_text())["features"][0]["geometry"])
-
-    from . import earth
-    from .flood import init_earth_engine, load_project
-
-    log(f"Fetching the {district} boundary from {earth.GAUL_LEVEL2} (cached afterwards) ...")
-    init_earth_engine(load_project())
-    try:
-        geom = earth.find_district(state, district).getInfo()
-    except earth.DistrictNotFound as e:
-        sys.exit(str(e))
-    data_dir.mkdir(parents=True, exist_ok=True)
-    fc = {
-        "type": "FeatureCollection",
-        "features": [{"type": "Feature", "properties": {"state": state, "district": district,
-                                                       "source": earth.GAUL_LEVEL2}, "geometry": geom}],
-    }
-    path.write_text(json.dumps(fc))
-    return shape(geom)
-
-
 def _configure_osmnx(data_dir: Path):
     import osmnx as ox
 
@@ -125,10 +106,15 @@ def _configure_osmnx(data_dir: Path):
     return ox
 
 
-def road_graph(state: str, district: str, polygon, data_dir: Path = DATA_DIR) -> nx.MultiGraph:
-    """Undirected OSM drive network inside the polygon; cached as GraphML in data/."""
+def graph_cache_path(state: str, district: str, buffer_km: float, data_dir: Path = DATA_DIR) -> Path:
+    return data_dir / f"{slug(district)}_{slug(state)}_drive_buf{buffer_km:g}km.graphml"
+
+
+def road_graph(state: str, district: str, polygon, data_dir: Path = DATA_DIR,
+               buffer_km: float = 0.0) -> nx.MultiGraph:
+    """Undirected OSM drive network inside the (analysis-area) polygon; cached as GraphML in data/."""
     ox = _configure_osmnx(data_dir)
-    path = data_dir / f"{slug(district)}_{slug(state)}_drive.graphml"
+    path = graph_cache_path(state, district, buffer_km, data_dir)
     if path.exists():
         log(f"Loading cached road network {path} ...")
         G = ox.load_graphml(path)
@@ -275,18 +261,30 @@ def _text(value) -> str:
     return str(value)
 
 
-def km_by_status(edges: gpd.GeoDataFrame) -> dict:
-    out = {s: round(float(edges.loc[edges["status"] == s, "length_m"].sum()) / 1000, 1) for s in STATUSES}
-    out["total"] = round(float(edges["length_m"].sum()) / 1000, 1)
+def add_district_lengths(edges: gpd.GeoDataFrame, district) -> gpd.GeoDataFrame:
+    """length_in_district_m: the part of each edge inside the true district (0 if outside)."""
+    edges["length_in_district_m"] = length_inside_m(edges.geometry.values, edges["length_m"].values,
+                                                    district).round(1)
+    return edges
+
+
+def km_by_status(edges: gpd.GeoDataFrame, column: str = "length_in_district_m") -> dict:
+    """km per status, counting only the part of each edge inside the district."""
+    col = column if column in edges else "length_m"
+    out = {s: round(float(edges.loc[edges["status"] == s, col].sum()) / 1000, 1) for s in STATUSES}
+    out["total"] = round(float(edges[col].sum()) / 1000, 1)
     return out
 
 
 def road_summary(edges: gpd.GeoDataFrame) -> dict:
+    inside = edges["length_in_district_m"] > 0 if "length_in_district_m" in edges else edges["length_m"] >= 0
     return {
+        "note": "lengths are the parts of edges inside the true district",
         "all_roads_km": km_by_status(edges),
         "main_roads_km": km_by_status(edges[edges["main_road"]]),
         "main_road_classes": [f"{c}, {c}_link" for c in MAIN_CLASSES],
-        "edges": {s: int((edges["status"] == s).sum()) for s in STATUSES},
+        "edges_touching_district": {s: int(((edges["status"] == s) & inside).sum()) for s in STATUSES},
+        "analysis_area_km_incl_buffer": km_by_status(edges, "length_m"),
     }
 
 
@@ -298,6 +296,7 @@ def print_road_summary(summary: dict) -> None:
 
     line("All OSM drive roads:", summary["all_roads_km"])
     line("Trunk/primary/secondary:", summary["main_roads_km"])
+    print("  (km inside the district only; the network itself includes the buffer)")
     print("  (for reference: the earlier GRIP4 main-roads check had 35 of 471 km, 7.4%, in water;"
           " OSM is a different road set)")
 
@@ -330,20 +329,35 @@ def add_common_args(p: argparse.ArgumentParser) -> None:
                         f"/ {SAMPLE_SPACING_M:g} m = consecutive samples (default {MIN_WATER_RUN_M:g} m = 4 samples)")
 
 
+def mask_buffer_km(out_dir: Path) -> float:
+    """The buffer the Week 1 masks were made with (run.json). Roads use the same one."""
+    run = json.loads((out_dir / "run.json").read_text())
+    km = run.get("settings", {}).get("analysis_buffer_km")
+    if km is None:
+        sys.exit(
+            f"{out_dir / 'run.json'} has no analysis_buffer_km: these masks were made before Week 2.5 "
+            "and stop at the district line. Rerun floodroute.flood (it now maps the district + 5 km)."
+        )
+    return float(km)
+
+
 def load_and_classify(args):
-    """Shared by roads and access: returns (out_dir, polygon, G, edges)."""
+    """Shared by roads, access and settlements: returns (out_dir, district, analysis, G, edges)."""
     out_dir = require_flood_outputs(args.state, args.district, args.after_date, Path(args.outdir))
     data_dir = Path(args.data_dir)
-    polygon = district_polygon(args.state, args.district, data_dir)
-    G = road_graph(args.state, args.district, polygon, data_dir)
+    buffer_km = mask_buffer_km(out_dir)
+    district = district_polygon(args.state, args.district, data_dir)
+    analysis = analysis_polygon(district, buffer_km)
+    G = road_graph(args.state, args.district, analysis, data_dir, buffer_km)
     log(f"Sampling water_after.tif along {G.number_of_edges():,} road edges every ~{SAMPLE_SPACING_M:g} m ...")
     edges = classify_edges(G, out_dir / "water_after.tif", args.min_water_run_m)
-    return out_dir, polygon, G, edges
+    add_district_lengths(edges, district)
+    return out_dir, district, analysis, G, edges
 
 
 def main(argv=None) -> None:
     args = build_parser().parse_args(argv)
-    out_dir, _, _, edges = load_and_classify(args)
+    out_dir, _, _, _, edges = load_and_classify(args)
     write_roads_geojson(edges, out_dir / "roads.geojson")
     print_road_summary(road_summary(edges))
     print(f"Saved {out_dir / 'roads.geojson'}  (radar estimate, not validated)")
