@@ -1,0 +1,15 @@
+# Secrets and local settings
+.env
+
+# Generated results
+outputs/
+
+# Python virtual environment and caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# macOS
+.DS_Store

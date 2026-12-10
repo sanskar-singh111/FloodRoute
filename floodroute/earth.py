@@ -1,0 +1,151 @@
+"""Earth Engine side of the flood pipeline: sections 2 to 4 of golaghat_road_check_v4.js."""
+
+from __future__ import annotations
+
+import difflib
+
+import ee
+
+from .selection import Selection, Window, parse_rows, select_scenes
+
+# ---------------- 1. Settings (same values as the Code Editor script) ----------------
+GAUL_LEVEL2 = "FAO/GAUL/2025/level2"
+S1_COLLECTION = "COPERNICUS/S1_GRD"
+JRC_WATER = "JRC/GSW1_4/GlobalSurfaceWater"
+SRTM = "USGS/SRTMGL1_003"
+
+POLARIZATION = "VH"
+THRESHOLD = 1.25  # UN-SPIDER change-detection threshold (after / before)
+WATER_DB = -22  # darker than this = water
+SMOOTH_RADIUS_M = 50  # focal_mean circle radius, metres
+PERMANENT_MONTHS = 10  # JRC seasonality >= this is permanent water, removed
+MIN_CONNECTED_PX = 8  # keep patches of at least this many connected pixels
+MAX_SLOPE_DEG = 5  # drop steeper pixels (radar shadow)
+
+SCENE_PROPS = [
+    "system:index",
+    "system:time_start",
+    "orbitProperties_pass",
+    "relativeOrbitNumber_start",
+]
+
+
+class DistrictNotFound(Exception):
+    pass
+
+
+def closest_names(name: str, candidates: list[str], n: int = 5) -> list[str]:
+    """Closest matches, case-insensitive. Falls back to all names if nothing is close."""
+    lower = {c.lower(): c for c in candidates}
+    hits = difflib.get_close_matches(name.lower(), list(lower), n=n, cutoff=0.5)
+    return [lower[h] for h in hits] or sorted(candidates)
+
+
+# ---------------- 2. Study area ----------------
+def find_district(state: str, district: str) -> ee.Geometry:
+    gaul = ee.FeatureCollection(GAUL_LEVEL2)
+    in_state = gaul.filter(ee.Filter.eq("GAUL1_NAME", state))
+    names = in_state.aggregate_array("GAUL2_NAME").distinct().getInfo()
+
+    if not names:
+        states = (
+            gaul.filter(ee.Filter.eq("GAUL0_NAME", "India"))
+            .aggregate_array("GAUL1_NAME")
+            .distinct()
+            .getInfo()
+        )
+        raise DistrictNotFound(
+            f"State '{state}' not found in {GAUL_LEVEL2} (GAUL1_NAME). "
+            f"Closest state names: {', '.join(closest_names(state, states))}"
+        )
+    if district not in names:
+        raise DistrictNotFound(
+            f"District '{district}' not found in {state} ({GAUL_LEVEL2}, GAUL2_NAME). "
+            f"Closest district names in {state}: {', '.join(closest_names(district, names))}"
+        )
+    return in_state.filter(ee.Filter.eq("GAUL2_NAME", district)).geometry()
+
+
+# ---------------- 3. Sentinel-1 images (same track for before and after) ----------------
+def s1_collection(aoi: ee.Geometry) -> ee.ImageCollection:
+    return (
+        ee.ImageCollection(S1_COLLECTION)
+        .filter(ee.Filter.eq("instrumentMode", "IW"))
+        .filter(ee.Filter.listContains("transmitterReceiverPolarisation", POLARIZATION))
+        .filter(ee.Filter.eq("resolution_meters", 10))
+        .filterBounds(aoi)
+        .select(POLARIZATION)
+    )
+
+
+def fetch_scene_rows(s1: ee.ImageCollection, before: Window, after: Window) -> dict:
+    """One getInfo call: {'before': [[index, time, pass, track], ...], 'after': [...]}."""
+
+    def rows(window: Window):
+        return (
+            s1.filterDate(window.start_str, window.end_str)
+            .reduceColumns(ee.Reducer.toList(len(SCENE_PROPS)), SCENE_PROPS)
+            .get("list")
+        )
+
+    return ee.Dictionary({"before": rows(before), "after": rows(after)}).getInfo()
+
+
+def select_images(s1, before: Window, after: Window, fetch=fetch_scene_rows) -> Selection:
+    raw = fetch(s1, before, after)
+    return select_scenes(parse_rows(raw["before"]), parse_rows(raw["after"]))
+
+
+def selected_collections(s1, sel: Selection, before: Window, after: Window):
+    """Rebuild the chosen collections in Earth Engine with the same filters as the JS."""
+    s1_pass = s1.filter(ee.Filter.eq("orbitProperties_pass", sel.orbit_pass))
+    after_images = s1_pass.filterDate(after.start_str, after.end_str).sort("system:time_start")
+    before_images = (
+        s1_pass.filterDate(before.start_str, before.end_str)
+        .filter(ee.Filter.eq("relativeOrbitNumber_start", sel.track))
+        .filterDate(sel.before_from_ms, sel.before_to_ms)
+    )
+    return before_images, after_images
+
+
+def check_collections_match(before_images, after_images, sel: Selection) -> None:
+    """Guard: the Earth Engine collections must hold exactly the images chosen in Python."""
+    got = ee.Dictionary(
+        {
+            "before": before_images.aggregate_array("system:index"),
+            "after": after_images.aggregate_array("system:index"),
+        }
+    ).getInfo()
+    want_before = sorted(s.image_id for s in sel.before_scenes)
+    want_after = sorted(s.image_id for s in sel.after_scenes)
+    if sorted(got["before"]) != want_before or sorted(got["after"]) != want_after:
+        raise RuntimeError(f"Image selection mismatch: Earth Engine has {got}")
+
+
+# ---------------- 4. Water layers ----------------
+def water_layers(before_images, after_images, aoi):
+    """Return (water_after, new_water) as self-masked images, as in the JS."""
+    before_smooth = before_images.mosaic().clip(aoi).focal_mean(SMOOTH_RADIUS_M, "circle", "meters")
+    after_smooth = after_images.mosaic().clip(aoi).focal_mean(SMOOTH_RADIUS_M, "circle", "meters")
+
+    seasonality = ee.Image(JRC_WATER).select("seasonality")
+    slope = ee.Terrain.slope(ee.Image(SRTM))
+
+    def clean_up(binary):
+        w = binary.where(seasonality.gte(PERMANENT_MONTHS), 0)
+        w = w.updateMask(w)
+        w = w.updateMask(w.connectedPixelCount().gte(MIN_CONNECTED_PX))
+        return w.updateMask(slope.lt(MAX_SLOPE_DEG))
+
+    water_after = clean_up(after_smooth.lt(WATER_DB))
+    new_water = clean_up(after_smooth.divide(before_smooth).gt(THRESHOLD))
+    return water_after, new_water
+
+
+def mask_image(water_after, new_water) -> ee.Image:
+    """Two-band 0/1 byte image for download (masked pixels become 0)."""
+    return (
+        ee.Image.cat([water_after.unmask(0), new_water.unmask(0)])
+        .rename(["water_after", "new_water"])
+        .toByte()
+    )

@@ -1,0 +1,250 @@
+"""FloodRoute Week 1: Sentinel-1 flood masks for one Indian district.
+
+Example:
+    python -m floodroute.flood --state Assam --district Golaghat \\
+        --before 2026-07-15 2026-07-31 --after 2026-08-10 2026-08-11
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+
+from . import __version__
+from .selection import Window, ms_to_date, parse_window
+
+OUTPUT_SCALE_M = 20
+MIN_POLYGON_HA = 0.5
+
+HELP_EPILOG = """\
+Dates are YYYY-MM-DD. As in Earth Engine's filterDate, the END date of each window
+is EXCLUDED: '--after 2026-08-10 2026-08-11' means 10 August only.
+
+Earth Engine project: set EE_PROJECT in a .env file in the current folder.
+Outputs go to outputs/<district>_<after image date>/.
+Results are radar estimates, not validated against ground truth.
+"""
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="python -m floodroute.flood",
+        description="Map surface water and new water from Sentinel-1 radar for one district.",
+        epilog=HELP_EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("--state", required=True, help="State name as in FAO GAUL 2025 GAUL1_NAME, e.g. Assam")
+    p.add_argument("--district", required=True, help="District name as in GAUL2_NAME, e.g. Golaghat")
+    p.add_argument(
+        "--before", nargs=2, required=True, metavar=("START", "END"),
+        help="Before (dry) window; END is excluded",
+    )
+    p.add_argument(
+        "--after", nargs=2, required=True, metavar=("START", "END"),
+        help="After (flood) window; END is excluded",
+    )
+    p.add_argument("--outdir", default="outputs", help="Parent folder for results (default: outputs)")
+    return p
+
+
+def parse_args(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        args.before_window = parse_window(*args.before, name="before")
+        args.after_window = parse_window(*args.after, name="after")
+    except ValueError as e:
+        parser.error(str(e))
+    return args
+
+
+def load_project() -> str:
+    from dotenv import load_dotenv
+
+    load_dotenv(Path.cwd() / ".env")
+    project = os.environ.get("EE_PROJECT", "").strip()
+    if not project:
+        sys.exit(
+            "EE_PROJECT is not set. Create a .env file in this folder with the line\n"
+            "  EE_PROJECT=<your Google Cloud project ID registered for Earth Engine>\n"
+            "(see .env.example)."
+        )
+    return project
+
+
+def init_earth_engine(project: str) -> None:
+    import ee
+
+    try:
+        ee.Initialize(project=project)
+    except Exception as e:  # missing or expired credentials surface as several exception types
+        msg = str(e)
+        if any(k in msg.lower() for k in ("authenticate", "credentials", "authorize", "invalid_grant")):
+            sys.exit(
+                "Earth Engine is not authenticated. Run this once, then try again:\n"
+                "  .venv/bin/earthengine authenticate\n"
+                f"(details: {msg})"
+            )
+        sys.exit(f"Could not start Earth Engine with project '{project}': {msg}")
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9]+", "_", text).strip("_")
+
+
+def run(args) -> dict:
+    from . import earth, raster
+
+    log = raster.log_stderr
+    before: Window = args.before_window
+    after: Window = args.after_window
+
+    project = load_project()
+    init_earth_engine(project)
+
+    # 2. District
+    log(f"Finding {args.district}, {args.state} in {earth.GAUL_LEVEL2} ...")
+    try:
+        aoi = earth.find_district(args.state, args.district)
+    except earth.DistrictNotFound as e:
+        sys.exit(str(e))
+
+    # 3. Images
+    log("Selecting Sentinel-1 images ...")
+    s1 = earth.s1_collection(aoi)
+    try:
+        sel = earth.select_images(s1, before, after)
+    except earth.SelectionError as e:
+        sys.exit(str(e))
+    before_images, after_images = earth.selected_collections(s1, sel, before, after)
+    earth.check_collections_match(before_images, after_images, sel)
+    log(
+        f"  pass {sel.orbit_pass}, track {sel.track}, before {sel.before_dates} "
+        f"({len(sel.before_scenes)} slices), after {sel.after_dates} ({len(sel.after_scenes)} slices)"
+    )
+
+    # 4. Water layers
+    water_after, new_water = earth.water_layers(before_images, after_images, aoi)
+    image = earth.mask_image(water_after, new_water)
+
+    # Download on a fixed 20 m grid covering the district
+    coords = aoi.bounds().coordinates().get(0).getInfo()
+    xs, ys = [c[0] for c in coords], [c[1] for c in coords]
+    grid = raster.make_grid((min(xs), min(ys), max(xs), max(ys)), OUTPUT_SCALE_M)
+
+    out_dir = Path(args.outdir) / f"{slug(args.district)}_{sel.after_dates[0]}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tile_dir = out_dir / "_tiles"
+    if tile_dir.exists():
+        shutil.rmtree(tile_dir)
+    log(f"Downloading masks ({grid.width}x{grid.height} px at {OUTPUT_SCALE_M} m) ...")
+    tiles = raster.download_tiles(image, grid, tile_dir, log=log)
+    bands = raster.merge_tiles(tiles, grid)
+    shutil.rmtree(tile_dir)
+
+    results = {}
+    for i, name in enumerate(["water_after", "new_water"]):
+        mask = bands[i]
+        values = {int(v) for v in np.unique(mask)}
+        if not values <= {0, 1}:
+            raise RuntimeError(f"{name}: expected 0/1 values, got {sorted(values)}")
+        raster.write_mask(out_dir / f"{name}.tif", mask, grid)
+        log(f"Polygonising {name} ...")
+        gdf = raster.polygonise(mask, grid, MIN_POLYGON_HA)
+        raster.write_geojson(gdf, out_dir / f"{name}.geojson")
+        results[name] = {
+            "area_ha": raster.mask_area_ha(mask, grid),
+            "polygon_area_ha": float(gdf["area_ha"].sum()),
+            "polygon_count": int(len(gdf)),
+        }
+
+    record = {
+        "tool": "floodroute.flood",
+        "version": __version__,
+        "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "status": "radar estimate, not validated",
+        "inputs": {
+            "state": args.state,
+            "district": args.district,
+            "before": [before.start_str, before.end_str],
+            "after": [after.start_str, after.end_str],
+            "end_date_excluded": True,
+        },
+        "settings": {
+            "boundaries": earth.GAUL_LEVEL2,
+            "radar": f"{earth.S1_COLLECTION}, instrumentMode IW, {earth.POLARIZATION}, resolution_meters 10",
+            "smoothing": f"focal_mean {earth.SMOOTH_RADIUS_M} m circle",
+            "surface_water_rule": f"after < {earth.WATER_DB} dB",
+            "new_water_rule": f"after / before > {earth.THRESHOLD}",
+            "clean_up": {
+                "remove_jrc_seasonality_gte": earth.PERMANENT_MONTHS,
+                "keep_connected_pixels_gte": earth.MIN_CONNECTED_PX,
+                "keep_srtm_slope_lt_deg": earth.MAX_SLOPE_DEG,
+            },
+            "output_scale_m": OUTPUT_SCALE_M,
+            "output_crs": raster.CRS,
+            "min_polygon_ha": MIN_POLYGON_HA,
+            "area_method": f"pixel areas on the WGS84 ellipsoid ({raster.EQUAL_AREA_CRS})",
+        },
+        "selection": {
+            "pass": sel.orbit_pass,
+            "track": sel.track,
+            "before_dates": sel.before_dates,
+            "after_dates": sel.after_dates,
+            "before_window_used_utc": [
+                datetime.fromtimestamp(sel.before_from_ms / 1000, timezone.utc).isoformat(),
+                datetime.fromtimestamp(sel.before_to_ms / 1000, timezone.utc).isoformat(),
+            ],
+            "before_images": [s.image_id for s in sel.before_scenes],
+            "after_images": [s.image_id for s in sel.after_scenes],
+        },
+        "grid": {
+            "crs": raster.CRS,
+            "transform": list(grid.transform)[:6],
+            "width": grid.width,
+            "height": grid.height,
+            "download_tiles": len(tiles),
+        },
+        "areas_ha": {
+            "surface_water_after": round(results["water_after"]["area_ha"], 1),
+            "new_water": round(results["new_water"]["area_ha"], 1),
+            "surface_water_after_in_polygons_gte_min": round(results["water_after"]["polygon_area_ha"], 1),
+            "new_water_in_polygons_gte_min": round(results["new_water"]["polygon_area_ha"], 1),
+        },
+        "polygon_counts": {
+            "surface_water_after": results["water_after"]["polygon_count"],
+            "new_water": results["new_water"]["polygon_count"],
+        },
+        "files": ["water_after.tif", "new_water.tif", "water_after.geojson", "new_water.geojson", "run.json"],
+    }
+    (out_dir / "run.json").write_text(json.dumps(record, indent=2) + "\n")
+    record["_out_dir"] = str(out_dir)
+    return record
+
+
+def print_summary(rec: dict) -> None:
+    sel, areas = rec["selection"], rec["areas_ha"]
+    print(f"Pass:                       {sel['pass']}")
+    print(f"Track:                      {sel['track']}")
+    print(f"Before date:                {', '.join(sel['before_dates'])}")
+    print(f"After date:                 {', '.join(sel['after_dates'])}")
+    print(f"Surface water, after (ha):  {areas['surface_water_after']:,.0f}")
+    print(f"New water (ha):             {areas['new_water']:,.0f}")
+    print(f"Saved to:                   {rec['_out_dir']}/  (radar estimate, not validated)")
+
+
+def main(argv=None) -> None:
+    args = parse_args(argv)
+    print_summary(run(args))
+
+
+if __name__ == "__main__":
+    main()
