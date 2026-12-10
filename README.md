@@ -2,6 +2,11 @@
 
 A flood and road-access tool built from Sentinel-1 radar. This repository is a solo, public portfolio project.
 
+## Timeline
+
+- **Oct 2026**: idea and Earth Engine prototype for the ORBITRON hackathon (Team Backscatter).
+- **Dec 2026**: rebuilt as a Python tool, by Sanskar Singh.
+
 ## Week 1: the flood pipeline
 
 Week 1 is a Python command-line tool. It maps flood water for any Indian district and date range, and saves the results locally. It is a Python port of sections 1 to 4 of the Earth Engine Code Editor script in `reference/golaghat_road_check_v4.js`, and keeps the same logic:
@@ -71,3 +76,7 @@ These are radar estimates and have **not** been checked against ground observati
 ```
 
 The tests cover date parsing and the pass/track selection. They feed in mocked Earth Engine responses, so no login is needed.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
