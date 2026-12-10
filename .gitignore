@@ -13,3 +13,6 @@ __pycache__/
 
 # macOS
 .DS_Store
+
+# Cached OpenStreetMap downloads and district boundaries
+data/
