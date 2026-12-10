@@ -14,7 +14,7 @@ Week 1 is a Python command-line tool. It maps flood water for any Indian distric
 - **District**: boundary from FAO GAUL 2025 level 2 (`GAUL1_NAME` = state, `GAUL2_NAME` = district). If the name is not found, the tool stops and lists the closest names. There is no fallback area.
 - **Radar**: `COPERNICUS/S1_GRD`, IW mode, VH polarisation, 10 m resolution.
 - **Orbit direction**: DESCENDING if both windows have descending images, otherwise ASCENDING.
-- **Track and before date**: the track comes from the first after image. The before image is the latest date on that same track, with ±1 day around it to include every image slice.
+- **Track and before date**: the track (relative orbit) comes from the first after image. Only after images on that same track are used (the v4 script mosaicked every after image on the pass). The before image is the latest date on that same track, with ±1 day around it to include every image slice.
 - **Water layers**: each date is mosaicked, clipped, then smoothed with a 50 m circular mean. Two layers are mapped:
   - **Surface water**: after < −22 dB.
   - **New water**: after ÷ before > 1.25 (UN-SPIDER change detection).
@@ -48,13 +48,15 @@ The tool prints the pass, track, before date, after date and the two areas. It w
 
 | File | Contents |
 |---|---|
-| `water_after.tif`, `new_water.tif` | 0/1 masks, 20 m grid (0.00017966°) in EPSG:4326 |
+| `water_after.tif`, `new_water.tif` | Masks on a 20 m grid (0.00017966°) in EPSG:4326: 1 water, 0 not water, 255 no radar data (GeoTIFF nodata = 255) |
 | `water_after.geojson`, `new_water.geojson` | Polygons of the masks; polygons under 0.5 ha are dropped |
 | `run.json` | Inputs, settings, images, dates and track used, areas |
 
 Downloads use `getDownloadURL`. If Earth Engine rejects a request as too large, the area is halved and retried, and the tiles are merged with rasterio.
 
-The printed areas count every mask pixel, using true pixel areas on the WGS84 ellipsoid. The GeoJSON totals are a little smaller because polygons under 0.5 ha are dropped; `run.json` records both.
+Pixels inside the district where the before **or** after mosaic has no radar data are saved as 255 in both tifs and are never counted as water. The tool prints their area. Outside the district polygon the masks are 0 (not analysed).
+
+The printed areas count every mask pixel equal to 1, using true pixel areas on the WGS84 ellipsoid. The GeoJSON totals are a little smaller because polygons under 0.5 ha are dropped; `run.json` records both.
 
 ## Golaghat result (radar estimate, not validated)
 
@@ -64,8 +66,9 @@ The printed areas count every mask pixel, using true pixel areas on the WGS84 el
 | Track | 4 |
 | Before date | 2026-07-29 (Sentinel-1D, 2 slices) |
 | After date | 2026-08-10 (Sentinel-1D, 2 slices) |
-| Surface water on 10 Aug | 31,036 ha |
-| New water since 29 Jul | 4,488 ha (4,264 ha in 1,021 polygons ≥ 0.5 ha) |
+| Surface water on 10 Aug | 30,995 ha |
+| New water since 29 Jul | 4,487 ha (4,264 ha in 1,021 polygons ≥ 0.5 ha) |
+| No radar data (edge of the track 4 swath) | 8,173 ha (2.5% of the district) |
 
 These are radar estimates and have **not** been checked against ground observations. Radar can miss water under trees or in towns, and can mistake smooth surfaces (wet fields, tarmac, sand) for water.
 
@@ -75,7 +78,7 @@ These are radar estimates and have **not** been checked against ground observati
 .venv/bin/python -m pytest
 ```
 
-The tests cover date parsing and the pass/track selection. They feed in mocked Earth Engine responses, so no login is needed.
+The tests cover date parsing, the pass/track selection and no-data handling in the masks. They feed in mocked Earth Engine responses, so no login is needed.
 
 ## License
 

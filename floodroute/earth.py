@@ -99,7 +99,11 @@ def select_images(s1, before: Window, after: Window, fetch=fetch_scene_rows) -> 
 def selected_collections(s1, sel: Selection, before: Window, after: Window):
     """Rebuild the chosen collections in Earth Engine with the same filters as the JS."""
     s1_pass = s1.filter(ee.Filter.eq("orbitProperties_pass", sel.orbit_pass))
-    after_images = s1_pass.filterDate(after.start_str, after.end_str).sort("system:time_start")
+    after_images = (
+        s1_pass.filterDate(after.start_str, after.end_str)
+        .filter(ee.Filter.eq("relativeOrbitNumber_start", sel.track))
+        .sort("system:time_start")
+    )
     before_images = (
         s1_pass.filterDate(before.start_str, before.end_str)
         .filter(ee.Filter.eq("relativeOrbitNumber_start", sel.track))
@@ -123,6 +127,9 @@ def check_collections_match(before_images, after_images, sel: Selection) -> None
 
 
 # ---------------- 4. Water layers ----------------
+NODATA = 255  # value in the output masks where the before or after mosaic has no radar data
+
+
 def water_layers(before_images, after_images, aoi):
     """Return (water_after, new_water) as self-masked images, as in the JS."""
     before_smooth = before_images.mosaic().clip(aoi).focal_mean(SMOOTH_RADIUS_M, "circle", "meters")
@@ -142,10 +149,24 @@ def water_layers(before_images, after_images, aoi):
     return water_after, new_water
 
 
-def mask_image(water_after, new_water) -> ee.Image:
-    """Two-band 0/1 byte image for download (masked pixels become 0)."""
-    return (
-        ee.Image.cat([water_after.unmask(0), new_water.unmask(0)])
-        .rename(["water_after", "new_water"])
-        .toByte()
-    )
+def no_data(before_images, after_images, aoi) -> ee.Image:
+    """1 inside the district where the before OR after mosaic has no radar pixel, else 0.
+
+    Uses the raw (unsmoothed) mosaic footprints. Outside the district it is 0:
+    that area is not analysed and stays 0 in the masks, as in Week 1.
+    """
+    has_before = before_images.mosaic().mask().gt(0).unmask(0)
+    has_after = after_images.mosaic().mask().gt(0).unmask(0)
+    inside = ee.Image.constant(1).clip(aoi).mask().gt(0).unmask(0)
+    return inside.And(has_before.And(has_after).Not())
+
+
+def mask_image(water_after, new_water, nodata=None) -> ee.Image:
+    """Two-band byte image for download: 1 water, 0 not water, 255 no radar data."""
+    bands = []
+    for layer in (water_after, new_water):
+        band = layer.unmask(0)
+        if nodata is not None:
+            band = band.where(nodata, NODATA)
+        bands.append(band)
+    return ee.Image.cat(bands).rename(["water_after", "new_water"]).toByte()

@@ -85,8 +85,20 @@ def test_track_comes_from_earliest_after_image_even_if_listed_later():
     sel = earth.select_images(None, BEFORE, parse_window("2026-08-10", "2026-08-12", "after"),
                               fetch=mock_fetch(GOLAGHAT_BEFORE, after))
     assert sel.track == 4
-    # all after images on the pass are mosaicked (same as the Code Editor script)
-    assert [s.image_id for s in sel.after_scenes] == ["D4_early", "D150_late"]
+    assert [s.image_id for s in sel.after_scenes] == ["D4_early"]
+
+
+def test_after_images_only_from_the_before_track():
+    """An after image on the same pass but another relative orbit must not be mosaicked."""
+    after = GOLAGHAT_AFTER + [
+        row("S1A_D150_0810", "2026-08-10T23:39:00", "DESCENDING", 150),
+        row("S1A_A143_0810", "2026-08-10T11:50:00", "ASCENDING", 143),
+    ]
+    sel = earth.select_images(None, BEFORE, AFTER, fetch=mock_fetch(GOLAGHAT_BEFORE, after))
+    assert sel.track == 4
+    assert {s.track for s in sel.after_scenes} == {4}
+    assert {s.track for s in sel.before_scenes} == {4}
+    assert [s.image_id for s in sel.after_scenes] == ["S1A_D4_0810_a", "S1A_D4_0810_b"]
 
 
 def test_before_window_is_latest_plus_minus_one_day():

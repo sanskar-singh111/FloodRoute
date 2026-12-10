@@ -109,8 +109,10 @@ def choose_pass(before: list[Scene], after: list[Scene]) -> str:
 def select_scenes(before: list[Scene], after: list[Scene]) -> Selection:
     """Pick pass, track and the images to mosaic, exactly as section 3 of v4.
 
-    - After images: every image on the chosen pass in the after window.
-    - Track: relativeOrbitNumber_start of the earliest after image.
+    - Track: relativeOrbitNumber_start of the earliest after image on the chosen pass.
+    - After images: images on the chosen pass AND that track in the after window.
+      (The v4 script mosaicked every after image on the pass; images from another
+      track have a different viewing geometry, so they are no longer mixed in.)
     - Before images: same pass and track, only those within one day of the latest one.
     """
     orbit_pass = choose_pass(before, after)
@@ -122,6 +124,7 @@ def select_scenes(before: list[Scene], after: list[Scene]) -> Selection:
             f"(found {len(after)} image(s) on any pass). Try a wider --after window."
         )
     track = after_pass[0].track
+    after_track = [s for s in after_pass if s.track == track]
 
     before_same = [s for s in before if s.orbit_pass == orbit_pass and s.track == track]
     if not before_same:
@@ -137,7 +140,7 @@ def select_scenes(before: list[Scene], after: list[Scene]) -> Selection:
     return Selection(
         orbit_pass=orbit_pass,
         track=track,
-        after_scenes=tuple(after_pass),
+        after_scenes=tuple(after_track),
         before_scenes=tuple(before_sel),
         before_from_ms=lo,
         before_to_ms=hi,

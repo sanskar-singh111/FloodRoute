@@ -134,7 +134,11 @@ def merge_tiles(paths: list[Path], grid: Grid) -> np.ndarray:
     return mosaic
 
 
+NODATA = 255
+
+
 def write_mask(path: Path, mask: np.ndarray, grid: Grid) -> None:
+    """0 = not water, 1 = water, 255 = no radar data (stored as the GeoTIFF nodata value)."""
     with rasterio.open(
         path,
         "w",
@@ -147,6 +151,7 @@ def write_mask(path: Path, mask: np.ndarray, grid: Grid) -> None:
         transform=grid.transform,
         compress="deflate",
         tiled=True,
+        nodata=NODATA,
     ) as dst:
         dst.write(mask.astype("uint8"), 1)
 
@@ -161,8 +166,9 @@ def row_pixel_area_ha(grid: Grid) -> np.ndarray:
     return (x_right - x_left) * (y[:-1] - y[1:]) / 10_000
 
 
-def mask_area_ha(mask: np.ndarray, grid: Grid) -> float:
-    return float((mask.astype(bool).sum(axis=1) * row_pixel_area_ha(grid)).sum())
+def mask_area_ha(mask: np.ndarray, grid: Grid, value: int = 1) -> float:
+    """Area (ha) of pixels equal to `value` (default 1 = water; 255 no-data is never counted)."""
+    return float(((mask == value).sum(axis=1) * row_pixel_area_ha(grid)).sum())
 
 
 def polygonise(mask: np.ndarray, grid: Grid, min_ha: float) -> gpd.GeoDataFrame:

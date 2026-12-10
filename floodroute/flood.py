@@ -133,7 +133,8 @@ def run(args) -> dict:
 
     # 4. Water layers
     water_after, new_water = earth.water_layers(before_images, after_images, aoi)
-    image = earth.mask_image(water_after, new_water)
+    nodata = earth.no_data(before_images, after_images, aoi)
+    image = earth.mask_image(water_after, new_water, nodata)
 
     # Download on a fixed 20 m grid covering the district
     coords = aoi.bounds().coordinates().get(0).getInfo()
@@ -149,13 +150,17 @@ def run(args) -> dict:
     tiles = raster.download_tiles(image, grid, tile_dir, log=log)
     bands = raster.merge_tiles(tiles, grid)
     shutil.rmtree(tile_dir)
+    nodata_px = bands == raster.NODATA
+    if not np.array_equal(nodata_px[0], nodata_px[1]):
+        raise RuntimeError("No-data pixels differ between water_after and new_water")
+    nodata_ha = raster.mask_area_ha(bands[0], grid, value=raster.NODATA)
 
     results = {}
     for i, name in enumerate(["water_after", "new_water"]):
         mask = bands[i]
         values = {int(v) for v in np.unique(mask)}
-        if not values <= {0, 1}:
-            raise RuntimeError(f"{name}: expected 0/1 values, got {sorted(values)}")
+        if not values <= {0, 1, raster.NODATA}:
+            raise RuntimeError(f"{name}: expected 0/1/{raster.NODATA} values, got {sorted(values)}")
         raster.write_mask(out_dir / f"{name}.tif", mask, grid)
         log(f"Polygonising {name} ...")
         gdf = raster.polygonise(mask, grid, MIN_POLYGON_HA)
@@ -193,6 +198,8 @@ def run(args) -> dict:
             "output_crs": raster.CRS,
             "min_polygon_ha": MIN_POLYGON_HA,
             "area_method": f"pixel areas on the WGS84 ellipsoid ({raster.EQUAL_AREA_CRS})",
+            "mask_values": {"0": "not water", "1": "water", str(raster.NODATA): "no radar data (before or after)"},
+            "after_images_rule": "same pass and same relative orbit (track) as the before images",
         },
         "selection": {
             "pass": sel.orbit_pass,
@@ -218,6 +225,7 @@ def run(args) -> dict:
             "new_water": round(results["new_water"]["area_ha"], 1),
             "surface_water_after_in_polygons_gte_min": round(results["water_after"]["polygon_area_ha"], 1),
             "new_water_in_polygons_gte_min": round(results["new_water"]["polygon_area_ha"], 1),
+            "no_radar_data": round(nodata_ha, 1),
         },
         "polygon_counts": {
             "surface_water_after": results["water_after"]["polygon_count"],
@@ -238,6 +246,7 @@ def print_summary(rec: dict) -> None:
     print(f"After date:                 {', '.join(sel['after_dates'])}")
     print(f"Surface water, after (ha):  {areas['surface_water_after']:,.0f}")
     print(f"New water (ha):             {areas['new_water']:,.0f}")
+    print(f"No radar data (ha):         {areas['no_radar_data']:,.0f}  (saved as 255 in both tifs)")
     print(f"Saved to:                   {rec['_out_dir']}/  (radar estimate, not validated)")
 
 
