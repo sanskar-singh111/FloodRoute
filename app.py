@@ -358,12 +358,12 @@ with col_side:
 st.markdown(
     """
     <div class="footer">
-    Contains modified Copernicus Sentinel data 2026.
-    &nbsp;|&nbsp; Roads and places © OpenStreetMap contributors (ODbL).
-    &nbsp;|&nbsp; Google Open Buildings (CC BY 4.0).
-    &nbsp;|&nbsp; JRC Global Surface Water, SRTM, FAO GAUL.
-    &nbsp;|&nbsp; Sen1Floods11 (Bonafilia et al. 2020), used for scoring only.
-    &nbsp;|&nbsp; Base map © CARTO.
+    FAO GAUL 2025 (CC BY 4.0), district outline simplified.
+    &nbsp;|&nbsp; Google Open Buildings v3 (CC BY 4.0), aggregated to a 100 m building-count grid.
+    &nbsp;|&nbsp; © OpenStreetMap contributors (ODbL), roads and places, simplified and with flood status added.
+    &nbsp;|&nbsp; Contains modified Copernicus Sentinel data 2026.
+    &nbsp;|&nbsp; JRC Global Surface Water and SRTM, used in processing.
+    &nbsp;|&nbsp; Sen1Floods11 (Bonafilia et al. 2020), used for scoring only, no data redistributed.
     <br>FloodRoute by Sanskar Singh. Radar estimates, not validated on the ground.
     </div>
     """,

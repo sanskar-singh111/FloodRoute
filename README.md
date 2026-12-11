@@ -84,11 +84,11 @@ Tests need no login or network:
 
 ## Credits
 
-- Contains modified Copernicus Sentinel data 2026.
-- © OpenStreetMap contributors (ODbL), for roads and places.
-- Google Open Buildings (CC BY 4.0).
-- JRC Global Surface Water, SRTM, FAO GAUL.
-- Sen1Floods11 (Bonafilia et al. 2020), used for scoring only. It has no open licence, so none of its data or images are in this repository.
-- App base map © CARTO.
+- FAO GAUL 2025 (CC BY 4.0), district outline simplified
+- Google Open Buildings v3 (CC BY 4.0), aggregated to a 100 m building-count grid
+- © OpenStreetMap contributors (ODbL), roads and places, simplified and with flood status added
+- Contains modified Copernicus Sentinel data 2026
+- JRC Global Surface Water and SRTM, used in processing
+- Sen1Floods11 (Bonafilia et al. 2020), used for scoring only, no data redistributed
 
 Code licence: MIT, see [LICENSE](LICENSE).
