@@ -116,7 +116,7 @@ def run(args) -> dict:
     import ee
     from shapely.geometry import mapping, shape
 
-    from . import area, earth, raster, seams
+    from . import area, earth, raster
 
     log = raster.log_stderr
     before: Window = args.before_window

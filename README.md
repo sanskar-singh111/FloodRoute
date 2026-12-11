@@ -197,13 +197,16 @@ OSM has only 58 place nodes for a district of about a thousand villages, so plac
 
 - **Buildings**: [Google Open Buildings v3](https://sites.research.google/open-buildings/) (`GOOGLE/Research/open-buildings/v3/polygons` in Earth Engine), polygons with confidence ≥ 0.75. The asset was last updated in June 2023, so it shows buildings from before this flood.
 - **Grid, built in Earth Engine**: each building is reduced to its centroid (the dataset's `longitude_latitude` point) and counted on a 100 m × 100 m grid in UTM 46N (EPSG:32646) over the analysis area. There are two bands: all buildings, and buildings whose centroid is inside the district. Only this grid is downloaded (`data/<district>_<state>_buildings_100m_conf0.75_buf5km.tif`, cached), never individual buildings.
-- **Settlement cells**: every cell with at least 1 building. The cell centre is snapped to the nearest road node of the Week 2 network.
+- **Settlement cells**: every cell with at least 1 building.
+- **Attaching a cell to a road**: the cell centre is attached to the nearest point on the nearest road **edge** of the Week 2 network (any point along a road, not just a junction). Routes go from the base to one of that edge's two end nodes, then along the edge to the attachment point; the distance along the edge is added. The normal route may use either end node.
+- **Which side of the water**: on a `likely_blocked` edge, the edge's own 10 m water samples say where the water is. Only an end node that the attachment point can reach without crossing a blocking water run (≥ 40 m, the same rule that made the edge `likely_blocked`) may be used by the dry route. Shorter puddles do not block. If the sample nearest the attachment point is part of a blocking run, the point is in the water and its side cannot be told: the cell gets `on_blocked_road` and is never counted as reachable. A point between two blocking runs has no dry side and is `cut_off`. No-data samples on the stretch of edge the dry route uses flag it as `uses_unknown_roads`.
 - **Status of each cell**, checked in this order, with the same graphs, 40 m rule and 1.5× detour rule as Week 2:
 
 | Status | Meaning |
 |---|---|
 | `in_flood_water` | The cell centre is water in `water_after.tif` |
-| `no_road_within_500m` | The nearest road **node** is more than 500 m away; not routed |
+| `no_road_within_500m` | No OSM drivable road (any point on any edge) within 500 m of the cell centre; not routed |
+| `on_blocked_road` | Attached inside the water of a `likely_blocked` road, so the side cannot be told; not routed |
 | `no_road_route` | Not reachable even on the normal graph (separate OSM fragment). Added so the counts add up |
 | `cut_off` | Reachable normally, not on the dry graph |
 | `long_detour` | Dry route > 1.5 × normal route (also when the dry route uses unknown roads) |
@@ -211,47 +214,76 @@ OSM has only 58 place nodes for a district of about a thousand villages, so plac
 | `reachable` | Otherwise |
 
 - **Counts are buildings, inside the district only** (buildings whose centroid is in the district polygon). Cells in the buffer are routed and saved, but not counted.
-- **Cut-off clusters**: cut-off cells are grouped by the dry "island" (connected part of the dry road graph) of their road node, since every cell in one island is sealed off by the same blocked roads. Each cluster is labelled with the nearest OSM place and its distance from the cluster's building-weighted centre.
+- **Cut-off clusters**: cut-off cells are grouped by the dry "island" (connected part of the dry road graph) on the dry side of their attachment point, since every cell in one island is sealed off by the same blocked roads. A cell between two water runs on one road has no island; those cells are grouped by that road. Each cluster is labelled with the nearest OSM place and its distance from the cluster's building-weighted centre.
 
 ```bash
 .venv/bin/python -m floodroute.settlements --state Assam --district Golaghat --after-date 2026-08-10 [--base LAT,LON]
 ```
 
-It writes `settlements.geojson` (one point per cell centre: buildings, buildings_in_district, status, normal_km, dry_km, route_uses_unknown_roads, water at the centre, distance to the nearest road node and to the nearest road, nearest place name and km, cut-off cluster number) and `settlements.json` (settings, counts, top clusters). `places.geojson` from `access` is kept as a secondary output.
+It writes `settlements.geojson` and `settlements.json`. The GeoJSON has one point per cell centre, with:
+
+- buildings and buildings_in_district, status, normal_km, dry_km, route_uses_unknown_roads;
+- water at the centre, distance to the nearest road (`road_m`), that road's status, `dry_side` (both, one, none or cannot_tell);
+- distance to the nearest junction (the earlier rule, for comparison);
+- nearest place name and km, and the cut-off cluster number.
+
+The JSON has the settings, counts and top clusters. `places.geojson` from `access` is kept as a secondary output.
 
 ## Golaghat buildings, 10 Aug 2026 (radar estimate, not validated)
 
-**385,362 buildings** (confidence ≥ 0.75) have their centroid inside Golaghat, in 95,968 cells of 100 m. The grid total matches a direct Earth Engine count of the same buildings exactly. The whole analysis area (district + 5 km) has 556,417.
+**385,362 buildings** (confidence ≥ 0.75) have their centroid inside Golaghat, in 95,968 cells of 100 m. The grid total matches a direct Earth Engine count of the same buildings exactly. The whole analysis area (district + 5 km) has 556,417. Status counts add up to the total.
 
 | Status | Buildings | Share | Cells |
 |---|---|---|---|
 | in_flood_water | 1,160 | 0.3% | 748 |
-| cut_off | 3,119 | 0.8% | 1,011 |
-| long_detour | 3,464 | 0.9% | 888 |
-| uses_unknown_roads | 388 | 0.1% | 79 |
-| reachable | 218,346 | 56.7% | 46,500 |
-| no_road_route | 1,305 | 0.3% | 292 |
-| no_road_within_500m | 157,580 | 40.9% | 46,450 |
+| on_blocked_road | 373 | 0.1% | 136 |
+| cut_off | 5,507 | 1.4% | 1,661 |
+| long_detour | 7,952 | 2.1% | 2,092 |
+| uses_unknown_roads | 411 | 0.1% | 87 |
+| reachable | 301,461 | 78.2% | 69,738 |
+| no_road_route | 1,175 | 0.3% | 272 |
+| no_road_within_500m | 67,323 | 17.5% | 21,234 |
 | **Total** | **385,362** | | **95,968** |
 
-How to read the two big rows:
+14,872 buildings are attached to a `likely_blocked` road. For 13,177 the water samples put them on one dry side. 1,322 are between two water runs (counted `cut_off`). 373 are in the water (`on_blocked_road`).
 
-- **`no_road_within_500m` is mostly not "no road".** The 500 m test is on the nearest road *node*, and the simplified OSM graph has nodes only at junctions and dead ends. Of these 157,580 buildings, 90,257 have an OSM drivable road within 500 m but no junction that close. 67,323 have no OSM drivable road at all within 500 m. The status is kept as specified; `road_edge_m` in `settlements.geojson` gives the distance to the nearest road.
-- **`uses_unknown_roads` was mostly the slice seam.** Before the seam fill it held 94,549 buildings: 82% of them depended on one 332 m unnamed tertiary road near 26.4376, 93.9920 that crossed the seam, and 14% on a 135 m primary segment near 26.4301, 94.0316. With the seam filled, both roads are `open` and those 94,161 buildings are `reachable`; no other status changed. The 388 left use roads in the north-west swath-edge strip.
+**Before and after the two fixes** (buildings in the district). "Before" is the first Week 2.5 run (nearest junction node, seams not filled). The middle column is the seam fill alone.
 
-**Largest cut-off clusters** (39 in all; distance is from the cluster's centre to the nearest OSM place):
+| Status | Before | Seam fill only | Now (seam fill + nearest edge) | Change |
+|---|---|---|---|---|
+| in_flood_water | 1,160 | 1,160 | 1,160 | 0% |
+| on_blocked_road | – | – | 373 | new |
+| cut_off | 3,119 | 3,119 | 5,507 | +77% |
+| long_detour | 3,464 | 3,464 | 7,952 | +130% |
+| uses_unknown_roads | 94,549 | 388 | 411 | −99.6% |
+| reachable | 124,185 | 218,346 | 301,461 | +143% |
+| no_road_route | 1,305 | 1,305 | 1,175 | −10% |
+| no_road_within_500m | 157,580 | 157,580 | 67,323 | −57% |
+
+Why each status moved by more than 20%:
+
+- **`no_road_within_500m` (−57%) now means what it says.** The old rule measured 500 m to the nearest junction node, and the simplified OSM graph has nodes only at junctions and dead ends. Exactly 90,257 of those 157,580 buildings have a road within 500 m (median 174 m, while their nearest junction was a median 798 m away). They are now routed: 83,154 reachable, 4,254 long detour, 2,476 cut off, 217 on a blocked road, 133 on an unconnected fragment, 23 using unknown roads. The 67,323 left have no OSM drivable road at all within 500 m (median 945 m away).
+- **`uses_unknown_roads` (−99.6%) is the seam fill.** 94,161 of these buildings depended on two roads crossing the slice seam (a 332 m tertiary road near 26.4376, 93.9920 and a 135 m primary segment near 26.4301, 94.0316). With the seam filled, both are `open` and those buildings are `reachable`. The edge rule changed nothing here except 23 newly routed buildings. The 411 left use roads in the north-west swath-edge strip.
+- **`reachable` (+143%)**: 94,161 from the seam fill, plus 83,154 newly routed buildings.
+- **`cut_off` (+77%)**: +2,476 newly routed buildings in places that are cut off. The largest cluster alone gains 727 of these (see below). +240 that were `reachable` are attached to a blocked road on the far side of the water, or between two water runs, rather than to a junction on the near side. Against that, −320 were `cut_off` because their nearest junction was inside a cut-off island, while their nearest road is connected (234) or is a blocked road with the cell on the base side (86). Another −44 are now `on_blocked_road`.
+- **`long_detour` (+130%)**: +4,254 newly routed buildings, +426 from `reachable` (mostly cells whose nearest road is a different road than their nearest junction suggested, with a longer dry way round), +90 from `no_road_route`; −232 to `reachable`.
+- **`on_blocked_road` (new)**: 373 buildings whose nearest road point lies inside a flooded stretch of a `likely_blocked` road. We cannot tell which side of the water they use, so they are not counted as reachable or cut off.
+
+**Largest cut-off clusters** (58 in all; distance is from the cluster's centre to the nearest OSM place):
 
 | # | Buildings | Cells | Centre | Nearest OSM place | Blocked roads sealing it |
 |---|---|---|---|---|---|
-| 1 | 1,037 | 357 | 26.2893, 93.9518 | Barpathar, 5.2 km | 1 |
-| 2 | 270 | 92 | 26.6926, 93.8743 | Domgaon, 3.1 km | 3 |
-| 3 | 216 | 44 | 26.7061, 93.7988 | Kamārgaom, 8.6 km | 1 |
-| 4 | 174 | 43 | 26.1685, 93.8929 | Sarupathar, 4.2 km | 4 |
-| 5 | 124 | 32 | 26.2061, 93.9657 | Uriamghāt, 7.4 km | 1 |
+| 1 | 1,764 | 521 | 26.2929, 93.9555 | Barpathar, 5.6 km | 1 |
+| 2 | 565 | 120 | 26.7123, 93.7981 | Kamārgaom, 9.2 km | 1 |
+| 3 | 304 | 80 | 26.1698, 93.8940 | Sarupathar, 4.2 km | 4 |
+| 4 | 290 | 96 | 26.6926, 93.8750 | Domgaon, 3.0 km | 3 |
+| 5 | 246 | 91 | 26.1692, 93.8711 | Sarupathar, 3.1 km | 1 (cells between two water runs on one road) |
 
 Because OSM places are sparse, the labels are only rough pointers (several clusters are 5–9 km from the place they are named after).
 
-**The largest cluster, in plain words.** About 1,037 buildings south of Golaghat town, centred at 26.289, 93.952, sit on a small network of 18 unnamed residential and unclassified roads (16.8 km) between 26.274–26.326 N and 93.939–93.975 E. In OSM, that network has only one road link to the rest of the district: an unnamed unclassified road, 2.7 km long, running west from 26.2816, 93.9385 to 26.2796, 93.9127 (OSM way 384150098). About 80 m of it is under water, between 26.2802, 93.9325 and 26.2799, 93.9318, roughly 600 m west of where it enters the cluster. That single wet stretch is why all 1,037 buildings show as cut off; normally they are 32–40 km by road from the base. The cluster is 6 km inside the district line and 12 km from the edge of the analysis area, so it is not a boundary effect. It is only as good as OSM: an unmapped track, or a raised road that stays above 80 m of shallow water, would reconnect it.
+**The largest cluster, in plain words.** About 1,764 buildings south of Golaghat town, centred at 26.293, 93.956 and spread over 26.270–26.329 N, 93.933–93.982 E, sit on a small network of 18 unnamed residential and unclassified roads (16.8 km). In OSM, that network has only one road link to the rest of the district: an unnamed unclassified road, 2.7 km long, running west from 26.2816, 93.9385 to 26.2796, 93.9127 (OSM way 384150098). About 80 m of it is under water, between 26.2802, 93.9325 and 26.2799, 93.9318, roughly 600 m west of where it enters the cluster. That single wet stretch is why all 1,764 buildings show as cut off; normally they are 32–40 km by road from the base.
+
+It is the same cluster and the same blocked road as before the fixes. It grew from 1,037 buildings because 727 buildings around it were `no_road_within_500m` under the junction rule. Their nearest road is a median 130 m away, on the cluster's own roads; their nearest junction was a median 376 m away. Of the 1,764, 35 are attached to the blocked road itself, on the cluster's side of the water. The cluster is 6 km inside the district line and 12 km from the edge of the analysis area, so it is not a boundary effect. It is only as good as OSM: an unmapped track, or a raised road that stays above 80 m of shallow water, would reconnect it.
 
 These are radar estimates and have **not** been validated on the ground.
 
@@ -272,7 +304,7 @@ These are radar estimates and have **not** been validated on the ground.
 .venv/bin/python -m pytest
 ```
 
-The tests cover date parsing, the pass/track selection (including the buffered analysis area), no-data handling in the masks, the slice-seam fill (thin seams filled; swath edges, wide gaps and wide patches with thin tongues left alone), the road-status rules, clipping areas and road lengths to the district, routing status (cut_off, long_detour, unknown-road flags), and the settlement-cell statuses, counts and cut-off clusters, on small hand-made rasters and NetworkX graphs. They use mocked Earth Engine responses and no network calls, so no login is needed.
+The tests cover date parsing, the pass/track selection (including the buffered analysis area), no-data handling in the masks, the slice-seam fill (thin seams filled; swath edges, wide gaps and wide patches with thin tongues left alone), the road-status rules, clipping areas and road lengths to the district, routing status (cut_off, long_detour, unknown-road flags), and the settlement-cell statuses, counts and cut-off clusters, including attaching a cell to the nearest road edge (open edge, the dry side of a blocked edge, beyond the water, in the water, between two water runs, and edges whose geometry runs backwards), on small hand-made rasters and NetworkX graphs. They use mocked Earth Engine responses and no network calls, so no login is needed.
 
 ## License
 

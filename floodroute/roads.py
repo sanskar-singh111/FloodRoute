@@ -234,7 +234,8 @@ def classify_edges(G: nx.MultiGraph, water_tif: Path, min_run_m: float = MIN_WAT
         run_m = run * length / (n - 1)  # metres of road those samples stand for
         d = G.edges[u, v, k]
         cls = highway_class(d.get("highway", "road"))
-        d.update(status=status, highway_class=cls, water_run_m=run_m)
+        # sample_values: 0/1/255 from the geometry's first point to its last (used to attach settlements)
+        d.update(status=status, highway_class=cls, water_run_m=run_m, sample_values=vals.copy())
         rows.append({
             "u": u, "v": v, "key": k,
             "osmid": str(d.get("osmid", "")),

@@ -263,6 +263,15 @@ class Snapper:
         dist, idx = self.kd.query(shapely.get_coordinates(geoms_utm))
         return self.node_ids[idx], dist
 
+    def nearest_edges(self, geoms_utm) -> tuple[np.ndarray, np.ndarray]:
+        """Row index (in `edges`) of the nearest edge to each point, and the distance in metres."""
+        idx_in, idx_tree = self.tree.query_nearest(geoms_utm, return_distance=False, all_matches=False)
+        edge = np.full(len(geoms_utm), -1, dtype=int)
+        edge[idx_in] = idx_tree
+        if (edge < 0).any():
+            raise RuntimeError("Some points have no nearest road edge")
+        return edge, shapely.distance(geoms_utm, self.edge_geoms[edge])
+
     def road_distance(self, geoms_utm) -> np.ndarray:
         idx_in, idx_tree = self.tree.query_nearest(geoms_utm, return_distance=False, all_matches=False)
         out = np.full(len(geoms_utm), np.inf)
