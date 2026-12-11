@@ -364,6 +364,7 @@ st.markdown(
     &nbsp;|&nbsp; Contains modified Copernicus Sentinel data 2026.
     &nbsp;|&nbsp; JRC Global Surface Water and SRTM, used in processing.
     &nbsp;|&nbsp; Sen1Floods11 (Bonafilia et al. 2020), used for scoring only, no data redistributed.
+    &nbsp;|&nbsp; Base map © CARTO, map data © OpenStreetMap contributors.
     <br>FloodRoute by Sanskar Singh. Radar estimates, not validated on the ground.
     </div>
     """,

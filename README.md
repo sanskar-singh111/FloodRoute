@@ -90,5 +90,6 @@ Tests need no login or network:
 - Contains modified Copernicus Sentinel data 2026
 - JRC Global Surface Water and SRTM, used in processing
 - Sen1Floods11 (Bonafilia et al. 2020), used for scoring only, no data redistributed
+- Base map © CARTO, map data © OpenStreetMap contributors
 
 Code licence: MIT, see [LICENSE](LICENSE).
