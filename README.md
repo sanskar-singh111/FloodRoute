@@ -351,14 +351,7 @@ In plain words:
 - **Pakistan and Somalia** are the weakest (IoU 0.20 and 0.16). Precision is under 0.25, so most pixels called water there are not water. A likely cause is dry, smooth ground, such as sand, bare soil or dry riverbeds, which is also dark in VH; I have not checked this chip by chip.
 - **Mekong and Nigeria**, with large open water bodies, score best.
 
-**Examples** (test split, rule at −22 dB; left: VH radar, −30 to −5 dB grey; middle: hand label; right: prediction; blue water, light grey not water, dark grey no data). Picked automatically from the 33 test chips that have at least 5% water and radar on every labelled pixel. The median IoU of those 33 chips is 0.52.
-
-- Good, `Sri-Lanka_534068`, IoU 0.996. Mostly open water, the easy case.
-  ![Good example](docs/eval/good_Sri-Lanka_534068.png)
-- Typical, `Spain_7370579`, IoU 0.60. Flooded fields are found, but the 50 m smoothing rounds off their edges and thin water such as the river is lost.
-  ![Typical example](docs/eval/typical_Spain_7370579.png)
-- Bad, `Ghana_313799`, IoU 0.01. The labelled water is only slightly darker than the land around it, so almost none of it falls below −22 dB.
-  ![Bad example](docs/eval/bad_Ghana_313799.png)
+**Examples.** `floodroute.evaluate` also draws three example chips (good, typical, bad) into `docs/eval/`. They are not in this repository, because Sen1Floods11 has no open licence; `docs/eval/` is git-ignored.
 
 **Limits, in plain words.**
 
@@ -366,7 +359,6 @@ In plain words:
 - **The chips come from other places and years**: 11 flood events from 2016 to 2019. Only the India event (Assam, August 2016) is near Golaghat, and none of the chips are from the 2026 flood. Accuracy on another date, with other soil moisture, crops and water depth, could be better or worse.
 - **These are pixel scores on 10 m chips.** The pipeline runs in Earth Engine on full mosaics and exports at 20 m. The chips are in degrees, so near the equator a pixel is 10 m by 10 m, but at Spain's latitude it is narrower east–west. The 5-pixel disc is then slightly smaller than 50 m across in that direction.
 - **The labels are hand-drawn by the dataset's authors.** They are a reference, not perfect truth.
-- **The good example is an easy chip** (almost all open water). It was picked automatically as the highest IoU, so it shows the best case, not a usual one.
 
 **Reproduce.** Sen1Floods11 is not stored in this repository. Download the hand-labelled S1 chips, labels and splits (about 930 MB) into `data/sen1floods11/`, which is git-ignored:
 
@@ -382,9 +374,9 @@ gsutil -m rsync -r $B/data/flood_events/HandLabeled/S1Hand data/sen1floods11/S1H
 .venv/bin/python -m floodroute.evaluate
 ```
 
-It takes about a minute. If `data/Golaghat_Assam_gaul2025.geojson` exists (the Week 1 pipeline saves it), it also scores the chips that touch that district (`--district-geojson` picks another file). It writes `eval/results.json` (all scores, TP/FP/FN counts, the train sweep and the Otsu thresholds), `eval/per_event.csv` and the three PNGs in `docs/eval/`.
+It takes about a minute. If `data/Golaghat_Assam_gaul2025.geojson` exists (the Week 1 pipeline saves it), it also scores the chips that touch that district (`--district-geojson` picks another file). It writes `eval/results.json` (all scores, TP/FP/FN counts, the train sweep and the Otsu thresholds), `eval/per_event.csv` and three example PNGs in `docs/eval/` (git-ignored, not committed).
 
-**Credit.** Sen1Floods11 was made by Cloud to Street. Cite it as: Bonafilia, D., Tellman, B., Anderson, T., Issenberg, E. 2020. *Sen1Floods11: a georeferenced dataset to train and test deep learning flood algorithms for Sentinel-1.* CVPR Workshops 2020, pp. 210–211. **Licence:** I could not find an open licence. The GitHub repository has no licence file, and the dataset's STAC catalog lists its licence as "proprietary". Its README asks users to cite the paper above. Only scores and three example images derived from it are in this repository; the chips themselves are not.
+**Credit.** Sen1Floods11 was made by Cloud to Street. Cite it as: Bonafilia, D., Tellman, B., Anderson, T., Issenberg, E. 2020. *Sen1Floods11: a georeferenced dataset to train and test deep learning flood algorithms for Sentinel-1.* CVPR Workshops 2020, pp. 210–211. **Licence:** I could not find an open licence. The GitHub repository has no licence file, and the dataset's STAC catalog lists its licence as "proprietary". Its README asks users to cite the paper above. Only scores derived from it are in this repository; the chips and any images of them are not.
 
 ## Data sources
 

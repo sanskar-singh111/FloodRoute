@@ -16,3 +16,6 @@ __pycache__/
 
 # Cached OpenStreetMap downloads and district boundaries
 data/
+
+# Sen1Floods11 example images written by floodroute.evaluate (no open licence: never commit)
+docs/eval/

@@ -14,3 +14,5 @@ pytest==9.2.0
 osmnx==2.2.0
 networkx==3.7
 scipy==1.18.1
+# Figures (scripts/make_figures.py)
+matplotlib==3.11.2
