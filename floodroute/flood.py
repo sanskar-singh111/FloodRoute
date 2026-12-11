@@ -21,7 +21,7 @@ import numpy as np
 from . import __version__
 from .area import BUFFER_KM
 from .seams import MAX_GAP_M
-from .selection import Window, ms_to_date, parse_window
+from .selection import Window, parse_window
 
 OUTPUT_SCALE_M = 20
 MIN_POLYGON_HA = 0.5

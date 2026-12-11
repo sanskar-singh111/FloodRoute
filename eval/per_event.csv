@@ -1,0 +1,12 @@
+event,chips,splits,labelled_pixels,water_fraction,iou_rule_-22dB,iou_otsu_per_chip,iou_train_tuned_-23dB,precision_rule_-22dB,recall_rule_-22dB
+Bolivia,15,bolivia,2867815,0.1586,0.6915,0.5266,0.6471,0.8635,0.7764
+Ghana,53,train+valid+test,9194074,0.0628,0.4563,0.117,0.4,0.8004,0.5149
+India,68,train+valid+test,14978593,0.1239,0.5144,0.2516,0.4873,0.8394,0.5706
+Mekong,30,train+valid+test,7131182,0.2412,0.8007,0.5641,0.779,0.9589,0.8291
+Nigeria,18,train+valid+test,4043147,0.2346,0.6462,0.3304,0.5972,0.956,0.666
+Pakistan,28,train+valid+test,5376595,0.075,0.2012,0.1467,0.2211,0.2412,0.5481
+Paraguay,67,train+valid+test,16679100,0.0839,0.5037,0.2279,0.4999,0.6295,0.7159
+Somalia,26,train+valid+test,5375399,0.0651,0.1555,0.1152,0.1529,0.1921,0.4494
+Spain,30,train+valid+test,7727802,0.1315,0.6659,0.323,0.6868,0.7632,0.8392
+Sri-Lanka,42,train+valid+test,9963261,0.118,0.661,0.3146,0.6883,0.8405,0.7558
+USA,69,train+valid+test,17646346,0.0456,0.475,0.1147,0.5127,0.5713,0.738

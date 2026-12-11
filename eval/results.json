@@ -1,0 +1,477 @@
+{
+  "dataset": "Sen1Floods11 v1.1, hand-labelled chips (Bonafilia et al. 2020)",
+  "rule": {
+    "band": "VH (dB)",
+    "smoothing": "circular mean, radius 5 px (50 m at 10 m)",
+    "water": "smoothed VH < -22 dB",
+    "min_group_px": 8,
+    "connectivity": 8,
+    "not_applied": [
+      "slope < 5 deg (no terrain in chips)",
+      "permanent water removal (labels include all water)",
+      "new-water change detection (no before image)"
+    ]
+  },
+  "metrics": "pixel-level, summed over all chips of a split; label -1 ignored; water class",
+  "chips": {
+    "train": 252,
+    "valid": 89,
+    "test": 90,
+    "bolivia": 15,
+    "all": 446
+  },
+  "labelled_pixels_without_radar": {
+    "note": "VH is NaN; never predicted as water, so labelled water here counts as missed",
+    "test": {
+      "labelled": 73408,
+      "water": 51093,
+      "chips": 5
+    },
+    "bolivia": {
+      "labelled": 43381,
+      "water": 2963,
+      "chips": 5
+    },
+    "all_hand_labelled": {
+      "labelled": 161510,
+      "water": 60812,
+      "chips": 32
+    },
+    "district_overlap": {
+      "labelled": 6904,
+      "water": 139,
+      "chips": 2
+    }
+  },
+  "train_tuning": {
+    "sweep_db": [
+      -30.0,
+      -12.0,
+      0.5
+    ],
+    "criterion": "highest summed IoU on train",
+    "best_threshold_db": -23.0,
+    "sweep": [
+      {
+        "threshold_db": -30.0,
+        "iou": 0.2363,
+        "f1": 0.3823
+      },
+      {
+        "threshold_db": -29.5,
+        "iou": 0.2653,
+        "f1": 0.4194
+      },
+      {
+        "threshold_db": -29.0,
+        "iou": 0.2925,
+        "f1": 0.4526
+      },
+      {
+        "threshold_db": -28.5,
+        "iou": 0.3174,
+        "f1": 0.4819
+      },
+      {
+        "threshold_db": -28.0,
+        "iou": 0.3411,
+        "f1": 0.5087
+      },
+      {
+        "threshold_db": -27.5,
+        "iou": 0.3648,
+        "f1": 0.5346
+      },
+      {
+        "threshold_db": -27.0,
+        "iou": 0.39,
+        "f1": 0.5612
+      },
+      {
+        "threshold_db": -26.5,
+        "iou": 0.4166,
+        "f1": 0.5882
+      },
+      {
+        "threshold_db": -26.0,
+        "iou": 0.443,
+        "f1": 0.614
+      },
+      {
+        "threshold_db": -25.5,
+        "iou": 0.4661,
+        "f1": 0.6358
+      },
+      {
+        "threshold_db": -25.0,
+        "iou": 0.4836,
+        "f1": 0.6519
+      },
+      {
+        "threshold_db": -24.5,
+        "iou": 0.4956,
+        "f1": 0.6627
+      },
+      {
+        "threshold_db": -24.0,
+        "iou": 0.5034,
+        "f1": 0.6697
+      },
+      {
+        "threshold_db": -23.5,
+        "iou": 0.5076,
+        "f1": 0.6734
+      },
+      {
+        "threshold_db": -23.0,
+        "iou": 0.5082,
+        "f1": 0.6739
+      },
+      {
+        "threshold_db": -22.5,
+        "iou": 0.505,
+        "f1": 0.6711
+      },
+      {
+        "threshold_db": -22.0,
+        "iou": 0.4979,
+        "f1": 0.6648
+      },
+      {
+        "threshold_db": -21.5,
+        "iou": 0.4861,
+        "f1": 0.6542
+      },
+      {
+        "threshold_db": -21.0,
+        "iou": 0.4697,
+        "f1": 0.6392
+      },
+      {
+        "threshold_db": -20.5,
+        "iou": 0.4489,
+        "f1": 0.6197
+      },
+      {
+        "threshold_db": -20.0,
+        "iou": 0.4237,
+        "f1": 0.5952
+      },
+      {
+        "threshold_db": -19.5,
+        "iou": 0.3943,
+        "f1": 0.5656
+      },
+      {
+        "threshold_db": -19.0,
+        "iou": 0.3614,
+        "f1": 0.5309
+      },
+      {
+        "threshold_db": -18.5,
+        "iou": 0.3258,
+        "f1": 0.4914
+      },
+      {
+        "threshold_db": -18.0,
+        "iou": 0.2887,
+        "f1": 0.4481
+      },
+      {
+        "threshold_db": -17.5,
+        "iou": 0.252,
+        "f1": 0.4025
+      },
+      {
+        "threshold_db": -17.0,
+        "iou": 0.2175,
+        "f1": 0.3573
+      },
+      {
+        "threshold_db": -16.5,
+        "iou": 0.1874,
+        "f1": 0.3156
+      },
+      {
+        "threshold_db": -16.0,
+        "iou": 0.1623,
+        "f1": 0.2792
+      },
+      {
+        "threshold_db": -15.5,
+        "iou": 0.142,
+        "f1": 0.2487
+      },
+      {
+        "threshold_db": -15.0,
+        "iou": 0.1262,
+        "f1": 0.2241
+      },
+      {
+        "threshold_db": -14.5,
+        "iou": 0.1145,
+        "f1": 0.2055
+      },
+      {
+        "threshold_db": -14.0,
+        "iou": 0.1065,
+        "f1": 0.1925
+      },
+      {
+        "threshold_db": -13.5,
+        "iou": 0.1014,
+        "f1": 0.1842
+      },
+      {
+        "threshold_db": -13.0,
+        "iou": 0.0986,
+        "f1": 0.1795
+      },
+      {
+        "threshold_db": -12.5,
+        "iou": 0.0971,
+        "f1": 0.1771
+      },
+      {
+        "threshold_db": -12.0,
+        "iou": 0.0964,
+        "f1": 0.1758
+      }
+    ]
+  },
+  "otsu": {
+    "applied_to": "smoothed VH of each chip, then the same 8-pixel clean-up",
+    "bins": 256,
+    "threshold_db_median": -17.97,
+    "threshold_db_p10_p90": [
+      -22.46,
+      -15.01
+    ]
+  },
+  "results": {
+    "rule_-22dB": {
+      "test": {
+        "iou": 0.5878,
+        "precision": 0.7545,
+        "recall": 0.7268,
+        "f1": 0.7404,
+        "tp": 1865000,
+        "fp": 606772,
+        "fn": 701101,
+        "tn": 17344494,
+        "labelled_pixels": 20517367
+      },
+      "bolivia": {
+        "iou": 0.6915,
+        "precision": 0.8635,
+        "recall": 0.7764,
+        "f1": 0.8176,
+        "tp": 353146,
+        "fp": 55803,
+        "fn": 101718,
+        "tn": 2357148,
+        "labelled_pixels": 2867815
+      },
+      "all_hand_labelled": {
+        "iou": 0.5363,
+        "precision": 0.6974,
+        "recall": 0.6989,
+        "f1": 0.6981,
+        "tp": 7482414,
+        "fp": 3247230,
+        "fn": 3223191,
+        "tn": 87030479,
+        "labelled_pixels": 100983314
+      },
+      "district_overlap": {
+        "iou": 0.5271,
+        "precision": 0.8481,
+        "recall": 0.582,
+        "f1": 0.6903,
+        "tp": 283144,
+        "fp": 50695,
+        "fn": 203367,
+        "tn": 2023126,
+        "labelled_pixels": 2560332
+      }
+    },
+    "otsu_per_chip": {
+      "test": {
+        "iou": 0.291,
+        "precision": 0.3122,
+        "recall": 0.8113,
+        "f1": 0.4508,
+        "tp": 2081850,
+        "fp": 4587316,
+        "fn": 484251,
+        "tn": 13363950,
+        "labelled_pixels": 20517367
+      },
+      "bolivia": {
+        "iou": 0.5266,
+        "precision": 0.5581,
+        "recall": 0.9032,
+        "f1": 0.6899,
+        "tp": 410836,
+        "fp": 325351,
+        "fn": 44028,
+        "tn": 2087600,
+        "labelled_pixels": 2867815
+      },
+      "all_hand_labelled": {
+        "iou": 0.2418,
+        "precision": 0.2569,
+        "recall": 0.8038,
+        "f1": 0.3894,
+        "tp": 8605545,
+        "fp": 24890217,
+        "fn": 2100060,
+        "tn": 65387492,
+        "labelled_pixels": 100983314
+      },
+      "district_overlap": {
+        "iou": 0.4393,
+        "precision": 0.4943,
+        "recall": 0.7979,
+        "f1": 0.6104,
+        "tp": 388183,
+        "fp": 397148,
+        "fn": 98328,
+        "tn": 1676673,
+        "labelled_pixels": 2560332
+      }
+    },
+    "train_tuned_-23dB": {
+      "test": {
+        "iou": 0.5878,
+        "precision": 0.8065,
+        "recall": 0.6842,
+        "f1": 0.7404,
+        "tp": 1755816,
+        "fp": 421157,
+        "fn": 810285,
+        "tn": 17530109,
+        "labelled_pixels": 20517367
+      },
+      "bolivia": {
+        "iou": 0.6471,
+        "precision": 0.8977,
+        "recall": 0.6986,
+        "f1": 0.7857,
+        "tp": 317769,
+        "fp": 36223,
+        "fn": 137095,
+        "tn": 2376728,
+        "labelled_pixels": 2867815
+      },
+      "all_hand_labelled": {
+        "iou": 0.5403,
+        "precision": 0.7662,
+        "recall": 0.647,
+        "f1": 0.7016,
+        "tp": 6926379,
+        "fp": 2113300,
+        "fn": 3779226,
+        "tn": 88164409,
+        "labelled_pixels": 100983314
+      },
+      "district_overlap": {
+        "iou": 0.5018,
+        "precision": 0.86,
+        "recall": 0.5464,
+        "f1": 0.6683,
+        "tp": 265839,
+        "fp": 43270,
+        "fn": 220672,
+        "tn": 2030551,
+        "labelled_pixels": 2560332
+      }
+    }
+  },
+  "test_per_chip_iou_rule_-22dB": {
+    "chips_with_5pct_water": 33,
+    "examples_from": "test chips with >= 5% water and radar on every labelled pixel",
+    "median": 0.5248
+  },
+  "examples": {
+    "good": {
+      "chip": "Sri-Lanka_534068",
+      "iou": 0.9957,
+      "water_fraction": 0.9814,
+      "png": "docs/eval/good_Sri-Lanka_534068.png"
+    },
+    "typical": {
+      "chip": "Spain_7370579",
+      "iou": 0.6022,
+      "water_fraction": 0.2673,
+      "png": "docs/eval/typical_Spain_7370579.png"
+    },
+    "bad": {
+      "chip": "Ghana_313799",
+      "iou": 0.0143,
+      "water_fraction": 0.0611,
+      "png": "docs/eval/bad_Ghana_313799.png"
+    }
+  },
+  "district_overlap": {
+    "district_geojson": "data/Golaghat_Assam_gaul2025.geojson",
+    "chips": [
+      {
+        "chip": "India_1018327",
+        "split": "test",
+        "iou_rule_-22dB": 0.3307319991298673
+      },
+      {
+        "chip": "India_1068117",
+        "split": "valid",
+        "iou_rule_-22dB": 0.36219583492933893
+      },
+      {
+        "chip": "India_118868",
+        "split": "valid",
+        "iou_rule_-22dB": 0.011752938234558639
+      },
+      {
+        "chip": "India_383430",
+        "split": "train",
+        "iou_rule_-22dB": 0.16199808554587133
+      },
+      {
+        "chip": "India_399883",
+        "split": "test",
+        "iou_rule_-22dB": 0.7347246825179012
+      },
+      {
+        "chip": "India_691027",
+        "split": "valid",
+        "iou_rule_-22dB": 0.02592810842663524
+      },
+      {
+        "chip": "India_828067",
+        "split": "test",
+        "iou_rule_-22dB": 0.09728506787330317
+      },
+      {
+        "chip": "India_833266",
+        "split": "valid",
+        "iou_rule_-22dB": 0.03302351011481684
+      },
+      {
+        "chip": "India_900498",
+        "split": "test",
+        "iou_rule_-22dB": 0.7567794221282593
+      },
+      {
+        "chip": "India_943439",
+        "split": "train",
+        "iou_rule_-22dB": 0.3817677724193139
+      },
+      {
+        "chip": "India_981708",
+        "split": "train",
+        "iou_rule_-22dB": 0.01663289429246876
+      }
+    ],
+    "note": "chips from any split that touch the district; Sen1Floods11 event date, not the pipeline's flood date"
+  }
+}

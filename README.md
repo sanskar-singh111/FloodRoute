@@ -287,6 +287,105 @@ It is the same cluster and the same blocked road as before the fixes. It grew fr
 
 These are radar estimates and have **not** been validated on the ground.
 
+## Accuracy (Week 3): single-date water detection on Sen1Floods11
+
+**What is scored.** Only the single-date water rule is scored, against the hand-labelled chips of [Sen1Floods11](https://github.com/cloudtostreet/Sen1Floods11) (Bonafilia et al. 2020). Each chip is 512 × 512 pixels of Sentinel-1 VV and VH in dB, at 10 m in EPSG:4326. Labels are 1 water, 0 not water, −1 no data. `floodroute/evaluate.py` re-implements the rule in numpy/scipy on each chip, with the same settings as `floodroute/earth.py`:
+
+1. VH band, circular mean of 50 m radius (5 pixels) on dB values, like Earth Engine's `focal_mean(50, 'circle', 'meters')`. The disc holds the 81 pixels within 5 pixels of the centre. NaN pixels and pixels past the chip edge are left out of the mean.
+2. Water = smoothed VH < −22 dB.
+3. Water groups smaller than 8 pixels are removed (8-connected, like `connectedPixelCount`).
+
+These parts of the pipeline are **not** applied:
+
+- **Permanent-water removal**: Sen1Floods11 labels all water, permanent or not.
+- **Slope < 5°**: the chips carry no terrain.
+- **"New water" change detection**: there is no before image.
+
+**Metrics.** Scores are for the water class, pixel by pixel. TP, FP and FN are **summed over all chips** in a set, not averaged per chip. Label −1 pixels are ignored everywhere. Pixels with no radar (VH is NaN) are never called water, as in the pipeline, so labelled water there counts as missed. The test split has 73,408 such labelled pixels, 51,093 of them water, in 5 chips. Splits are the official files: train 252, valid 89, test 90, and the held-out Bolivia event 15 chips, 446 in all.
+
+**Baselines.**
+
+- **Otsu**: one Otsu threshold per chip, computed on that chip's smoothed VH (256 bins). The same 8-pixel clean-up follows. Only the threshold changes.
+- **Train-tuned**: the single threshold from −30 to −12 dB (0.5 dB steps) with the highest summed IoU on the **train split only**. That threshold is −23 dB. It was then scored once on test. Valid and test were never used to choose anything.
+
+| Method | Set | IoU | Precision | Recall | F1 |
+|---|---|---|---|---|---|
+| **Rule as is (−22 dB)** | **Test (90 chips)** | **0.588** | **0.754** | **0.727** | **0.740** |
+| Rule as is (−22 dB) | Bolivia, held out (15) | 0.692 | 0.864 | 0.776 | 0.818 |
+| Rule as is (−22 dB) | All hand-labelled (446) | 0.536 | 0.697 | 0.699 | 0.698 |
+| Otsu per chip | Test | 0.291 | 0.312 | 0.811 | 0.451 |
+| Otsu per chip | Bolivia | 0.527 | 0.558 | 0.903 | 0.690 |
+| Otsu per chip | All hand-labelled | 0.242 | 0.257 | 0.804 | 0.389 |
+| Train-tuned (−23 dB) | Test | 0.588 | 0.806 | 0.684 | 0.740 |
+| Train-tuned (−23 dB) | Bolivia | 0.647 | 0.898 | 0.699 | 0.786 |
+| Train-tuned (−23 dB) | All hand-labelled | 0.540 | 0.766 | 0.647 | 0.702 |
+| Rule as is (−22 dB) | Chips touching Golaghat district (11) | 0.527 | 0.848 | 0.582 | 0.690 |
+| Otsu per chip | Chips touching Golaghat district | 0.439 | 0.494 | 0.798 | 0.610 |
+| Train-tuned (−23 dB) | Chips touching Golaghat district (3 are train chips) | 0.502 | 0.860 | 0.546 | 0.668 |
+
+In plain words:
+
+- **On the test split, the −22 dB rule gets about 59% IoU (F1 0.74).** About three in four pixels it calls water are water, and it finds about three in four water pixels.
+- **Tuning the threshold on train does not help on test.** Train picked −23 dB, only 1 dB away. On test it ties with −22 dB (IoU 0.58777 against 0.58780): it trades recall for precision. On train, IoU stays between 0.50 and 0.51 from −24 to −22 dB, so the result is not sensitive to the exact number.
+- **Per-chip Otsu is much worse here.** Many chips have little water (the median Otsu threshold is −18 dB), so Otsu likely splits land into two classes and calls the darker land water. Its recall is high (0.81) and its precision is low (0.31). This is Otsu run on single 512-pixel chips. The dataset's own Otsu labels (`S1OtsuLabelHand`) were not downloaded or compared.
+- **Bolivia, never used for anything, scores higher than test** (IoU 0.69). That is one event of 15 chips, so treat it as one data point, not a trend.
+
+**Per event** (IoU over all hand-labelled chips of each event; the tuned column includes the train chips used to choose −23 dB):
+
+| Event | Chips | Water share | IoU −22 dB | Precision | Recall | IoU Otsu | IoU −23 dB |
+|---|---|---|---|---|---|---|---|
+| **Bolivia (held out)** | 15 | 15.9% | **0.692** | 0.864 | 0.776 | 0.527 | 0.647 |
+| Ghana | 53 | 6.3% | 0.456 | 0.800 | 0.515 | 0.117 | 0.400 |
+| **India** | 68 | 12.4% | **0.514** | 0.839 | 0.571 | 0.252 | 0.487 |
+| Mekong | 30 | 24.1% | 0.801 | 0.959 | 0.829 | 0.564 | 0.779 |
+| Nigeria | 18 | 23.5% | 0.646 | 0.956 | 0.666 | 0.330 | 0.597 |
+| Pakistan | 28 | 7.5% | 0.201 | 0.241 | 0.548 | 0.147 | 0.221 |
+| Paraguay | 67 | 8.4% | 0.504 | 0.630 | 0.716 | 0.228 | 0.500 |
+| Somalia | 26 | 6.5% | 0.155 | 0.192 | 0.449 | 0.115 | 0.153 |
+| Spain | 30 | 13.2% | 0.666 | 0.763 | 0.839 | 0.323 | 0.687 |
+| Sri Lanka | 42 | 11.8% | 0.661 | 0.841 | 0.756 | 0.315 | 0.688 |
+| USA | 69 | 4.6% | 0.475 | 0.571 | 0.738 | 0.115 | 0.513 |
+
+- **India**: the Sen1Floods11 India event is a flood in **Assam** (Sentinel-1 image of 12 Aug 2016). Its chips cover about 92.4–94.0° E, 25.7–27.3° N, which is the Brahmaputra valley around Golaghat. It scores IoU 0.51. Precision is high (0.84), but the rule finds only 57% of the labelled water. Missed water is the main error there.
+- **Golaghat itself**: 11 India chips touch the Golaghat district boundary (from `data/Golaghat_Assam_gaul2025.geojson`). 3 are train, 4 valid and 4 test. On them the −22 dB rule scores IoU 0.53, precision 0.85 and recall 0.58, the same pattern as the whole India event. When this rule calls a pixel water in this landscape it is usually right, but it misses about 4 in 10 water pixels. Per-chip IoU on these 11 chips ranges from 0.01 to 0.76 (listed in `eval/results.json`). These are chips from 2016 on any split, not the August 2026 flood mapped above.
+- **Pakistan and Somalia** are the weakest (IoU 0.20 and 0.16). Precision is under 0.25, so most pixels called water there are not water. A likely cause is dry, smooth ground, such as sand, bare soil or dry riverbeds, which is also dark in VH; I have not checked this chip by chip.
+- **Mekong and Nigeria**, with large open water bodies, score best.
+
+**Examples** (test split, rule at −22 dB; left: VH radar, −30 to −5 dB grey; middle: hand label; right: prediction; blue water, light grey not water, dark grey no data). Picked automatically from the 33 test chips that have at least 5% water and radar on every labelled pixel. The median IoU of those 33 chips is 0.52.
+
+- Good, `Sri-Lanka_534068`, IoU 0.996. Mostly open water, the easy case.
+  ![Good example](docs/eval/good_Sri-Lanka_534068.png)
+- Typical, `Spain_7370579`, IoU 0.60. Flooded fields are found, but the 50 m smoothing rounds off their edges and thin water such as the river is lost.
+  ![Typical example](docs/eval/typical_Spain_7370579.png)
+- Bad, `Ghana_313799`, IoU 0.01. The labelled water is only slightly darker than the land around it, so almost none of it falls below −22 dB.
+  ![Bad example](docs/eval/bad_Ghana_313799.png)
+
+**Limits, in plain words.**
+
+- **Only single-date water detection is scored.** That is the core of `water_after.tif`, the layer the road, settlement and building steps read. The "new water" change detection (after ÷ before > 1.25) is **not validated**. Neither are permanent-water removal, the slope filter, the seam fill, or anything built on the water mask: which roads are blocked, cut-off places and buildings, and routes. A 0.53 IoU at pixel level does not tell how often a road is wrongly called blocked or open.
+- **The chips come from other places and years**: 11 flood events from 2016 to 2019. Only the India event (Assam, August 2016) is near Golaghat, and none of the chips are from the 2026 flood. Accuracy on another date, with other soil moisture, crops and water depth, could be better or worse.
+- **These are pixel scores on 10 m chips.** The pipeline runs in Earth Engine on full mosaics and exports at 20 m. The chips are in degrees, so near the equator a pixel is 10 m by 10 m, but at Spain's latitude it is narrower east–west. The 5-pixel disc is then slightly smaller than 50 m across in that direction.
+- **The labels are hand-drawn by the dataset's authors.** They are a reference, not perfect truth.
+- **The good example is an easy chip** (almost all open water). It was picked automatically as the highest IoU, so it shows the best case, not a usual one.
+
+**Reproduce.** Sen1Floods11 is not stored in this repository. Download the hand-labelled S1 chips, labels and splits (about 930 MB) into `data/sen1floods11/`, which is git-ignored:
+
+```bash
+B=gs://sen1floods11/v1.1
+mkdir -p data/sen1floods11/{S1Hand,LabelHand,splits}
+gsutil -m cp "$B/splits/flood_handlabeled/flood_*_data.csv" data/sen1floods11/splits/
+gsutil -m rsync -r $B/data/flood_events/HandLabeled/LabelHand data/sen1floods11/LabelHand
+gsutil -m rsync -r $B/data/flood_events/HandLabeled/S1Hand data/sen1floods11/S1Hand
+```
+
+```bash
+.venv/bin/python -m floodroute.evaluate
+```
+
+It takes about a minute. If `data/Golaghat_Assam_gaul2025.geojson` exists (the Week 1 pipeline saves it), it also scores the chips that touch that district (`--district-geojson` picks another file). It writes `eval/results.json` (all scores, TP/FP/FN counts, the train sweep and the Otsu thresholds), `eval/per_event.csv` and the three PNGs in `docs/eval/`.
+
+**Credit.** Sen1Floods11 was made by Cloud to Street. Cite it as: Bonafilia, D., Tellman, B., Anderson, T., Issenberg, E. 2020. *Sen1Floods11: a georeferenced dataset to train and test deep learning flood algorithms for Sentinel-1.* CVPR Workshops 2020, pp. 210–211. **Licence:** I could not find an open licence. The GitHub repository has no licence file, and the dataset's STAC catalog lists its licence as "proprietary". Its README asks users to cite the paper above. Only scores and three example images derived from it are in this repository; the chips themselves are not.
+
 ## Data sources
 
 | Data | Use | Licence / terms |
@@ -297,6 +396,7 @@ These are radar estimates and have **not** been validated on the ground.
 | SRTM 30 m (`USGS/SRTMGL1_003`) | Slope filter | See its Earth Engine catalog page |
 | OpenStreetMap, via OSMnx | Roads and place names | © OpenStreetMap contributors, ODbL 1.0 |
 | Google Open Buildings v3 (`GOOGLE/Research/open-buildings/v3/polygons`) | Building counts | CC BY 4.0 |
+| Sen1Floods11 v1.1, hand-labelled chips (Bonafilia et al. 2020, Cloud to Street) | Accuracy check (Week 3) | No open licence found (STAC: "proprietary"); cite the paper. Not stored in this repository |
 
 ## Tests
 
@@ -304,7 +404,7 @@ These are radar estimates and have **not** been validated on the ground.
 .venv/bin/python -m pytest
 ```
 
-The tests cover date parsing, the pass/track selection (including the buffered analysis area), no-data handling in the masks, the slice-seam fill (thin seams filled; swath edges, wide gaps and wide patches with thin tongues left alone), the road-status rules, clipping areas and road lengths to the district, routing status (cut_off, long_detour, unknown-road flags), and the settlement-cell statuses, counts and cut-off clusters, including attaching a cell to the nearest road edge (open edge, the dry side of a blocked edge, beyond the water, in the water, between two water runs, and edges whose geometry runs backwards), on small hand-made rasters and NetworkX graphs. They use mocked Earth Engine responses and no network calls, so no login is needed.
+The tests cover date parsing, the pass/track selection (including the buffered analysis area), no-data handling in the masks, the slice-seam fill (thin seams filled; swath edges, wide gaps and wide patches with thin tongues left alone), the road-status rules, clipping areas and road lengths to the district, routing status (cut_off, long_detour, unknown-road flags), and the settlement-cell statuses, counts and cut-off clusters, including attaching a cell to the nearest road edge (open edge, the dry side of a blocked edge, beyond the water, in the water, between two water runs, and edges whose geometry runs backwards), on small hand-made rasters and NetworkX graphs. The Week 3 tests cover the accuracy metrics (IoU, precision, recall and F1 on tiny arrays, label no-data ignored, counts summed over chips), the 50 m circular mean filter (disc shape, NaN handling, edges), the 8-connected small-group removal, Otsu's threshold and reading the split files; they need no Sen1Floods11 download. They use mocked Earth Engine responses and no network calls, so no login is needed.
 
 ## License
 
