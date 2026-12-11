@@ -75,7 +75,7 @@ Tests need no login or network:
 - **Buildings are from 2023.** Newer buildings are not counted.
 - **Roads are as mapped in OpenStreetMap.** An unmapped track, or a raised road above shallow water, can change a result.
 - **No radar data** covers a strip in the north-west of the district (2.5% of its area). Roads there are flagged, not judged.
-Built for plains river floods (Assam, Bihar). Not suitable for hill flash floods or landslides.
+- **Built for plains river floods (Assam, Bihar)**. Not suitable for hill flash floods or landslides.
 ## Timeline
 
 - **Oct 2026**: idea and Earth Engine prototype for the ORBITRON hackathon, by Team Backscatter. The idea submission is in [docs/ORBITRON_idea_submission.pdf](docs/ORBITRON_idea_submission.pdf); its numbers come from that earlier prototype, not from this code.
