@@ -20,6 +20,7 @@ Week 1 is a Python command-line tool. It maps flood water for any Indian distric
   - **Surface water**: after < −22 dB.
   - **New water**: after ÷ before > 1.25 (UN-SPIDER change detection).
 - **Clean-up**: remove permanent water (JRC seasonality ≥ 10 months), keep patches of at least 8 connected pixels, and keep slopes under 5° (SRTM).
+- **Slice-seam fill**: two consecutive Sentinel-1 slices of the same pass leave a thin line of no data where they meet. After download, no-data patches narrower than 100 m with valid radar on both sides are filled from the nearest valid pixel (`floodroute/seams.py`, details below). Swath edges and wide gaps stay 255.
 
 A web app and machine learning are planned for later weeks. Week 2.5 added the 5 km buffer and building-based access (below).
 
@@ -40,7 +41,7 @@ The project ID is read only from `.env`, which is git-ignored.
 
 ```bash
 .venv/bin/python -m floodroute.flood --state Assam --district Golaghat \
-    --before 2026-07-15 2026-07-31 --after 2026-08-10 2026-08-11 [--buffer-km 5]
+    --before 2026-07-15 2026-07-31 --after 2026-08-10 2026-08-11 [--buffer-km 5] [--seam-max-gap-m 100]
 ```
 
 As in Earth Engine's `filterDate`, **the end date of each window is excluded**: `--after 2026-08-10 2026-08-11` means 10 August only.
@@ -51,11 +52,13 @@ The tool prints the pass, track, before date, after date and the two areas. It w
 |---|---|
 | `water_after.tif`, `new_water.tif` | Masks of the analysis area (district + 5 km) on a 20 m grid (0.00017966°) in EPSG:4326: 1 water, 0 not water, 255 no radar data (GeoTIFF nodata = 255) |
 | `water_after.geojson`, `new_water.geojson` | Polygons of the masks over the analysis area; polygons under 0.5 ha are dropped |
-| `run.json` | Inputs, settings (including `analysis_buffer_km`), images, dates and track used, areas inside the district, and whole-analysis-area areas for reference |
+| `run.json` | Inputs, settings (including `analysis_buffer_km` and the seam-fill rule), images, dates and track used, areas inside the district, the seam fill (`seam_fill`: ha filled, no-data patches left), and whole-analysis-area areas for reference |
 
 Downloads use `getDownloadURL`. If Earth Engine rejects a request as too large, the area is halved and retried, and the tiles are merged with rasterio.
 
-Pixels inside the analysis area where the before **or** after mosaic has no radar data are saved as 255 in both tifs and are never counted as water. Outside the analysis area the masks are 0 (not analysed).
+Pixels inside the analysis area where the before **or** after mosaic has no radar data are saved as 255 in both tifs and are never counted as water, except thin slice seams, which are filled. Outside the analysis area the masks are 0 (not analysed).
+
+**Seam-fill rule.** A no-data pixel is a *narrow gap* pixel if, along at least one of four directions (east–west, north–south or either diagonal), the run of no-data through it is shorter than 100 m and has valid radar at both ends; the edge of the raster does not count as valid. A no-data patch (8-connected) is filled only if **every** pixel in it is a narrow gap pixel, so a swath edge or a wide gap, which always has pixels with radar on one side only, stays 255 as a whole, including the little staircase corners along its edge. Each filled pixel copies both masks from the nearest valid pixel. `--seam-max-gap-m 0` turns the fill off.
 
 The printed areas count mask pixels equal to 1 **whose centre lies inside the district polygon**, using true pixel areas on the WGS84 ellipsoid. The GeoJSON polygons cover the whole analysis area; their totals in `run.json` are clipped to the district and are a little smaller because polygons under 0.5 ha are dropped. `run.json` also records the whole-analysis-area areas, for reference only.
 
@@ -68,9 +71,10 @@ The printed areas count mask pixels equal to 1 **whose centre lies inside the di
 | Before date | 2026-07-29 (Sentinel-1D, 2 slices) |
 | After date | 2026-08-10 (Sentinel-1D, 2 slices) |
 | Analysis area | Golaghat + 5 km (no extra slices were needed for the buffer) |
-| Surface water on 10 Aug, inside the district | 30,952 ha |
+| Surface water on 10 Aug, inside the district | 30,955 ha |
 | New water since 29 Jul, inside the district | 4,470 ha (4,254 ha in polygons ≥ 0.5 ha, clipped to the district) |
-| No radar data, inside the district | 8,138 ha (2.5% of the district) |
+| No radar data, inside the district | 8,076 ha (2.5% of the district), all in the swath-edge strip |
+| Slice seams filled | 251 patches, 96.8 ha (61.9 ha inside the district) |
 
 **Change from the Week 1 run (4,487 ha new water): −17.1 ha, −0.38%.** Comparing the two masks pixel by pixel on the same 20 m grid:
 
@@ -79,7 +83,17 @@ The printed areas count mask pixels equal to 1 **whose centre lies inside the di
 
 The surface-water area moved by −0.14% for the same reasons.
 
-No-data pixels come from two sources: the edge of the track 4 swath in the far west (93.24–93.38 E), and about 250 thin dashes, 40–80 m tall, along the seam where the two consecutive Sentinel-1 slices meet: a straight line across the whole district from about 26.54 N, 93.33 E in the west to 26.41 N, 94.16 E in the east. The seam dashes add up to only about 100 ha, but every road that crosses one is marked `unknown` (see Week 2.5).
+**Slice-seam fill.** Before the fill, no-data came from two sources: the edge of the track 4 swath in the far west, and 251 thin dashes, 20–80 m tall, along the seam where the two consecutive Sentinel-1 slices meet, a straight line across the district from about 26.54 N, 93.33 E to 26.41 N, 94.16 E. The fill closed all 251 dashes (96.8 ha; 61.9 ha inside the district) and nothing else: Earth Engine returned identical pixels everywhere else, so the only changed pixels are the 2,713 seam pixels.
+
+| Inside the district | Before the fill | After | Change |
+|---|---|---|---|
+| Surface water | 30,951.7 ha | 30,954.7 ha | +3.0 ha (+0.01%) |
+| New water | 4,469.9 ha | 4,469.9 ha | 0.0 ha |
+| No radar data | 8,137.5 ha | 8,075.6 ha | −61.9 ha |
+
+Filled seam pixels took the value of their nearest neighbours: 124 of them became surface water and none became new water.
+
+**The north-west swath-edge strip is still no-data.** It is one patch of 26,925 ha (756,211 pixels, all of them still 255) between 93.24–93.38 E and 26.53–26.79 N, up to 11 km wide. Its staircase edge has 53 corner pixels that would pass the narrow-gap test on their own; they are not filled because the patch as a whole is wide. The remaining 8,076 ha of no-data inside the district are all in this strip.
 
 These are radar estimates and have **not** been checked against ground observations. Radar can miss water under trees or in towns, and can mistake smooth surfaces (wet fields, tarmac, sand) for water.
 
@@ -137,7 +151,7 @@ With `--to`, the tool also explains the status. It lists the `likely_blocked` ro
 - **Water runs are measured per edge.** A run of water that crosses a junction is not joined across it. Two 30 m wet pieces on either side of a junction count as two 30 m runs, not one 60 m run, so neither edge is `likely_blocked`.
 - **The network stops 5 km outside the district.** Since Week 2.5 roads and water are analysed for the district + 5 km, so a detour through the next district is found if it stays within 5 km of the line. A longer way round through a neighbouring district is still missed.
 - **OSM place coverage is sparse.** Golaghat has about a thousand villages, but OSM has only 58 village/hamlet/town nodes inside it. This is why Week 2.5 uses buildings instead.
-- **Unknown roads** (no radar data) are assumed passable, and only flagged.
+- **Unknown roads** (no radar data) are assumed passable, and only flagged. Since the seam fill, they are only in the north-west swath-edge strip.
 
 ## Golaghat roads and access, 10 Aug 2026 (radar estimate, not validated)
 
@@ -145,8 +159,10 @@ Base: `Golaghat, Assam` geocoded to 26.5108, 93.9744 and snapped to a road node 
 
 | Roads (OSM drive network, km inside the district) | Total | likely_blocked | unknown | open |
 |---|---|---|---|---|
-| All roads | 3,687.9 km | 209.4 km (5.7%) | 44.9 km (1.2%) | 3,433.6 km (93.1%) |
-| Trunk, primary, secondary (incl. `_link`) | 614.1 km | 27.1 km (4.4%) | 22.2 km (3.6%) | 564.8 km (92.0%) |
+| All roads | 3,687.9 km | 209.4 km (5.7%) | 8.2 km (0.2%) | 3,470.3 km (94.1%) |
+| Trunk, primary, secondary (incl. `_link`) | 614.1 km | 27.1 km (4.4%) | 6.1 km (1.0%) | 581.0 km (94.6%) |
+
+Filling the slice seams cut `unknown` roads from 44.9 km to 8.2 km (main roads 22.2 → 6.1 km); every remaining `unknown` road is in the north-west swath-edge strip (west of 93.39 E). No road became `likely_blocked`: the 40 m and 20 m totals are unchanged.
 
 The district total is 85 km more than in Week 2 (3,602.5 km). OSMnx keeps only the nodes inside the download polygon, so in Week 2 every road that crossed the district line was dropped. Now those roads are in the network and their inside part is counted. Blocked km barely changed (208.5 → 209.4 km).
 
@@ -159,12 +175,12 @@ For comparison, the earlier Earth Engine check on GRIP4 main roads found 35 of 4
 | reachable | 52 |
 | no_road_route | 0 |
 | skipped_far_from_road | 3 |
-| Dry route uses unknown roads | 12 |
+| Dry route uses unknown roads | 0 (12 before the seam fill) |
 
 With the buffer, five places changed status. Kākadānga, Merapāni and Tipujān are now `reachable`: before, their nearest road was across the district line and was missing. Nagaon and Khutākata (which snaps to the same part of the network) went from `cut_off` / skipped to `long_detour`.
 
 - **Nagaon: no longer cut off, so the Week 2 result was a boundary effect.** Its normal route is still 19.3 km and still crosses the 1.3 km Titabor–Borhola–Nagabat primary segment with 70 m under water near 26.429, 94.094. The dry way round is 28.95 km. It leaves Golaghat at about 26.468, 94.102 and runs about 4.6 km through **Jorhat** district on a primary road (26.46–26.45 N, 94.10–94.13 E), then re-enters Golaghat on the Titabor–Borhola–Nagabat road past the flooded stretch. 28.95 / 19.28 = 1.50, just over the 1.5 threshold, so it is reported as `long_detour`; a few metres less and it would be `reachable`.
-- **Uriamghāt (long detour)**. Unchanged: normal route 49.4 km, dry route 75.7 km. The normal route crosses four `likely_blocked` roads: the Kachomari–Kadamguri Road (secondary, 180 m under water near 26.403, 93.963) and three unnamed roads near 26.18, 93.91 with up to 619 m under water. The dry way round uses `unknown` roads.
+- **Uriamghāt (long detour)**. Unchanged: normal route 49.4 km, dry route 75.7 km. The normal route crosses four `likely_blocked` roads: the Kachomari–Kadamguri Road (secondary, 180 m under water near 26.403, 93.963) and three unnamed roads near 26.18, 93.91 with up to 619 m under water. Before the seam fill its dry way round used `unknown` roads; now it does not.
 
 **Sensitivity to the water-run rule** (km `likely_blocked` inside the district):
 
@@ -212,8 +228,8 @@ It writes `settlements.geojson` (one point per cell centre: buildings, buildings
 | in_flood_water | 1,160 | 0.3% | 748 |
 | cut_off | 3,119 | 0.8% | 1,011 |
 | long_detour | 3,464 | 0.9% | 888 |
-| uses_unknown_roads | 94,549 | 24.5% | 24,146 |
-| reachable | 124,185 | 32.2% | 22,433 |
+| uses_unknown_roads | 388 | 0.1% | 79 |
+| reachable | 218,346 | 56.7% | 46,500 |
 | no_road_route | 1,305 | 0.3% | 292 |
 | no_road_within_500m | 157,580 | 40.9% | 46,450 |
 | **Total** | **385,362** | | **95,968** |
@@ -221,7 +237,7 @@ It writes `settlements.geojson` (one point per cell centre: buildings, buildings
 How to read the two big rows:
 
 - **`no_road_within_500m` is mostly not "no road".** The 500 m test is on the nearest road *node*, and the simplified OSM graph has nodes only at junctions and dead ends. Of these 157,580 buildings, 90,257 have an OSM drivable road within 500 m but no junction that close. 67,323 have no OSM drivable road at all within 500 m. The status is kept as specified; `road_edge_m` in `settlements.geojson` gives the distance to the nearest road.
-- **`uses_unknown_roads` is mostly one 332 m road.** 82% of these buildings (77,643) depend on one unnamed tertiary road near 26.4376, 93.9920 that crosses the slice-seam no-data line (see Week 1). Another 14% (12,813) depend on a 135 m primary segment near 26.4301, 94.0316 on the same seam line. These are gaps in the radar mosaic, not known hazards.
+- **`uses_unknown_roads` was mostly the slice seam.** Before the seam fill it held 94,549 buildings: 82% of them depended on one 332 m unnamed tertiary road near 26.4376, 93.9920 that crossed the seam, and 14% on a 135 m primary segment near 26.4301, 94.0316. With the seam filled, both roads are `open` and those 94,161 buildings are `reachable`; no other status changed. The 388 left use roads in the north-west swath-edge strip.
 
 **Largest cut-off clusters** (39 in all; distance is from the cluster's centre to the nearest OSM place):
 
@@ -256,7 +272,7 @@ These are radar estimates and have **not** been validated on the ground.
 .venv/bin/python -m pytest
 ```
 
-The tests cover date parsing, the pass/track selection (including the buffered analysis area), no-data handling in the masks, the road-status rules, clipping areas and road lengths to the district, routing status (cut_off, long_detour, unknown-road flags), and the settlement-cell statuses, counts and cut-off clusters, on small hand-made rasters and NetworkX graphs. They use mocked Earth Engine responses and no network calls, so no login is needed.
+The tests cover date parsing, the pass/track selection (including the buffered analysis area), no-data handling in the masks, the slice-seam fill (thin seams filled; swath edges, wide gaps and wide patches with thin tongues left alone), the road-status rules, clipping areas and road lengths to the district, routing status (cut_off, long_detour, unknown-road flags), and the settlement-cell statuses, counts and cut-off clusters, on small hand-made rasters and NetworkX graphs. They use mocked Earth Engine responses and no network calls, so no login is needed.
 
 ## License
 
