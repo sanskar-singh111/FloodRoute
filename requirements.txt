@@ -16,3 +16,6 @@ networkx==3.7
 scipy==1.18.1
 # Figures (scripts/make_figures.py)
 matplotlib==3.11.2
+# App (app.py)
+streamlit==1.68.0
+pydeck==0.9.4

@@ -1,0 +1,18 @@
+[server]
+# Serves static/ (a link to demo/) so the browser fetches the big layers once
+enableStaticServing = true
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+
+[theme]
+base = "light"
+primaryColor = "#1f5f99"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f4f5f7"
+textColor = "#1d1d1f"
+font = "sans serif"
+baseRadius = "small"
