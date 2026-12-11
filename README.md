@@ -1,6 +1,5 @@
 # FloodRoute
-https://floodroute.streamlit.app/
-![Roads by status in Golaghat, Assam, on 10 Aug 2026](docs/img/golaghat_roads.png)
+**Live demo:** [floodroute.streamlit.app](https://floodroute.streamlit.app/)![Roads by status in Golaghat, Assam, on 10 Aug 2026](docs/img/golaghat_roads.png)
 
 FloodRoute maps flood water from Sentinel-1 radar, marks which roads are under water, and finds which buildings can still be reached from a base by a dry road.
 
