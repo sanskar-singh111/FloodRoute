@@ -1,0 +1,84 @@
+{
+  "tool": "floodroute.access",
+  "version": "0.1.0",
+  "created_utc": "2026-12-11T09:33:17+00:00",
+  "status": "radar estimate, not validated",
+  "inputs": {
+    "state": "Assam",
+    "district": "Golaghat",
+    "after_date": "2026-08-10",
+    "water_mask": "outputs/Golaghat_2026-08-10/water_after.tif"
+  },
+  "settings": {
+    "osm_network": "OSMnx network_type='drive', simplified, undirected, all fragments kept",
+    "sample_spacing_m": 10,
+    "likely_blocked_min_water_run_m": 40.0,
+    "likely_blocked_consecutive_water_samples": 4,
+    "detour_factor": 1.5,
+    "max_place_to_road_m": 500.0,
+    "place_types": [
+      "village",
+      "hamlet",
+      "town"
+    ],
+    "nearby_roads_radius_m": 1000.0
+  },
+  "base": {
+    "lat": 26.5108262,
+    "lon": 93.9743686,
+    "source": "geocoded 'Golaghat, Assam' with OSMnx (Nominatim)",
+    "node": "5073052916",
+    "snap_m": 92.2,
+    "touches_likely_blocked": false
+  },
+  "roads": {
+    "note": "lengths are the parts of edges inside the true district",
+    "all_roads_km": {
+      "likely_blocked": 209.4,
+      "unknown": 8.2,
+      "open": 3470.3,
+      "total": 3687.9
+    },
+    "main_roads_km": {
+      "likely_blocked": 27.1,
+      "unknown": 6.1,
+      "open": 581.0,
+      "total": 614.1
+    },
+    "main_road_classes": [
+      "trunk, trunk_link",
+      "primary, primary_link",
+      "secondary, secondary_link"
+    ],
+    "edges_touching_district": {
+      "likely_blocked": 152,
+      "unknown": 12,
+      "open": 8539
+    },
+    "analysis_area_km_incl_buffer": {
+      "likely_blocked": 223.0,
+      "unknown": 42.9,
+      "open": 5332.9,
+      "total": 5598.8
+    }
+  },
+  "places": {
+    "role": "secondary output: OSM place nodes are sparse (about 58 for ~1,000 villages); the building-based results are in settlements.geojson / settlements.json",
+    "total": 58,
+    "by_status": {
+      "cut_off": 0,
+      "long_detour": 3,
+      "reachable": 52,
+      "no_road_route": 0,
+      "skipped_far_from_road": 3
+    },
+    "route_uses_unknown_roads": 0,
+    "non_node_place_features_ignored": 0
+  },
+  "top_cut_off": [],
+  "files": [
+    "roads.geojson",
+    "places.geojson",
+    "access.json"
+  ]
+}

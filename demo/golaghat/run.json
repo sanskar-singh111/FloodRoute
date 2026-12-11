@@ -1,0 +1,131 @@
+{
+  "tool": "floodroute.flood",
+  "version": "0.1.0",
+  "created_utc": "2026-12-11T09:28:40+00:00",
+  "status": "radar estimate, not validated",
+  "inputs": {
+    "state": "Assam",
+    "district": "Golaghat",
+    "before": [
+      "2026-07-15",
+      "2026-07-31"
+    ],
+    "after": [
+      "2026-08-10",
+      "2026-08-11"
+    ],
+    "end_date_excluded": true
+  },
+  "settings": {
+    "boundaries": "FAO/GAUL/2025/level2",
+    "radar": "COPERNICUS/S1_GRD, instrumentMode IW, VH, resolution_meters 10",
+    "smoothing": "focal_mean 50 m circle",
+    "surface_water_rule": "after < -22 dB",
+    "new_water_rule": "after / before > 1.25",
+    "clean_up": {
+      "remove_jrc_seasonality_gte": 10,
+      "keep_connected_pixels_gte": 8,
+      "keep_srtm_slope_lt_deg": 5
+    },
+    "output_scale_m": 20,
+    "output_crs": "EPSG:4326",
+    "min_polygon_ha": 0.5,
+    "area_method": "pixel areas on the WGS84 ellipsoid (EPSG:6933)",
+    "mask_values": {
+      "0": "not water",
+      "1": "water",
+      "255": "no radar data (before or after)"
+    },
+    "after_images_rule": "same pass and same relative orbit (track) as the before images",
+    "analysis_buffer_km": 5.0,
+    "analysis_area": "district polygon buffered by 5 km in EPSG:32646",
+    "statistics_area": "true district only: pixels whose centre is inside the district polygon; polygon areas clipped to the district",
+    "seam_fill": "no-data patches (8-connected) in which every pixel lies on a no-data run shorter than 100 m with valid radar at both ends (E-W, N-S or diagonal) are filled from the nearest valid pixel; other no-data (swath edges, wide gaps) stays 255",
+    "selection_rule": "pass, track and dates chosen from images over the district (Week 1 rule); every slice on that track and those dates over the analysis area is used"
+  },
+  "selection": {
+    "pass": "DESCENDING",
+    "track": 4,
+    "before_dates": [
+      "2026-07-29"
+    ],
+    "after_dates": [
+      "2026-08-10"
+    ],
+    "before_window_used_utc": [
+      "2026-07-28T23:38:21+00:00",
+      "2026-07-30T23:38:21+00:00"
+    ],
+    "before_images": [
+      "S1D_IW_GRDH_1SDV_20260729T233756_20260729T233821_003895_0070A3_D90B",
+      "S1D_IW_GRDH_1SDV_20260729T233821_20260729T233846_003895_0070A3_4D32"
+    ],
+    "after_images": [
+      "S1D_IW_GRDH_1SDV_20260810T233757_20260810T233822_004070_0076B0_981D",
+      "S1D_IW_GRDH_1SDV_20260810T233822_20260810T233847_004070_0076B0_8255"
+    ],
+    "slices_added_for_buffer": []
+  },
+  "grid": {
+    "crs": "EPSG:4326",
+    "transform": [
+      0.0001796630568239043,
+      0.0,
+      93.23973659990162,
+      0.0,
+      -0.0001796630568239043,
+      26.837708102241177
+    ],
+    "width": 5501,
+    "height": 5978,
+    "download_tiles": 4
+  },
+  "areas_ha": {
+    "surface_water_after": 30954.7,
+    "new_water": 4469.9,
+    "surface_water_after_in_polygons_gte_min": 30461.0,
+    "new_water_in_polygons_gte_min": 4254.2,
+    "no_radar_data": 8075.6,
+    "district": 322606.1
+  },
+  "seam_fill": {
+    "max_gap_m": 100.0,
+    "pixel_size_m": [
+      20.0,
+      17.93
+    ],
+    "patches_filled": 251,
+    "filled_ha_district": 61.9,
+    "filled_ha_analysis_area": 96.8,
+    "no_data_before_fill_ha_district": 8137.5,
+    "no_data_patches_left": 1,
+    "largest_no_data_patches_left": [
+      {
+        "area_ha": 26924.8,
+        "bbox_lon_lat": [
+          93.2397,
+          26.5281,
+          93.384,
+          26.7946
+        ]
+      }
+    ]
+  },
+  "analysis_area_ha": {
+    "note": "whole buffered analysis area, for reference only",
+    "surface_water_after": 46635.3,
+    "new_water": 4945.3,
+    "no_radar_data": 26924.8
+  },
+  "polygon_counts_touching_district": {
+    "surface_water_after": 3240,
+    "new_water": 1016
+  },
+  "files": [
+    "water_after.tif",
+    "new_water.tif",
+    "water_after.geojson",
+    "new_water.geojson",
+    "run.json"
+  ]
+}

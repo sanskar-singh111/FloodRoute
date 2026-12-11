@@ -1,0 +1,341 @@
+{
+  "tool": "floodroute.settlements",
+  "version": "0.1.0",
+  "created_utc": "2026-12-11T09:34:01+00:00",
+  "status": "radar estimate, not validated",
+  "inputs": {
+    "state": "Assam",
+    "district": "Golaghat",
+    "after_date": "2026-08-10",
+    "water_mask": "outputs/Golaghat_2026-08-10/water_after.tif",
+    "building_grid": {
+      "asset": "GOOGLE/Research/open-buildings/v3/polygons",
+      "asset_updated": "2023-06-22T19:56:27.852143Z",
+      "licence": "CC BY 4.0 (Google Open Buildings)",
+      "min_confidence": 0.75,
+      "cell_m": 100,
+      "crs": "EPSG:32646",
+      "method": "centroid (longitude_latitude property) counted per cell with reduceToImage(sum) in Earth Engine",
+      "bands": [
+        "buildings (centroid in analysis area)",
+        "buildings_in_district (centroid in district)"
+      ],
+      "grid_sum_buildings": 556417,
+      "grid_sum_buildings_in_district": 385362,
+      "direct_count_buildings_in_district": 385362,
+      "download_tiles": 1,
+      "created_utc": "2026-12-10T22:14:14+00:00"
+    }
+  },
+  "settings": {
+    "cell_m": 100,
+    "cell_crs": "EPSG:32646",
+    "min_building_confidence": 0.75,
+    "max_cell_to_road_m": 500.0,
+    "attachment": "nearest point on the nearest road edge; routes via the edge's end nodes plus the distance along the edge; on likely_blocked edges only end nodes on the dry side of the water samples are used",
+    "detour_factor": 1.5,
+    "likely_blocked_min_water_run_m": 40.0,
+    "likely_blocked_consecutive_water_samples": 4,
+    "analysis_buffer_km": 5.0,
+    "statistics_area": "buildings whose centroid is inside the true district",
+    "status_order": [
+      "in_flood_water",
+      "on_blocked_road",
+      "cut_off",
+      "long_detour",
+      "uses_unknown_roads",
+      "reachable",
+      "no_road_route",
+      "no_road_within_500m"
+    ]
+  },
+  "base": {
+    "lat": 26.5108262,
+    "lon": 93.9743686,
+    "source": "geocoded 'Golaghat, Assam' with OSMnx (Nominatim)",
+    "node": "5073052916",
+    "snap_m": 92.2
+  },
+  "buildings_in_district": {
+    "total": 385362,
+    "by_status": {
+      "in_flood_water": 1160,
+      "on_blocked_road": 373,
+      "cut_off": 5507,
+      "long_detour": 7952,
+      "uses_unknown_roads": 411,
+      "reachable": 301461,
+      "no_road_route": 1175,
+      "no_road_within_500m": 67323
+    },
+    "attachment": {
+      "buildings_attached_to_likely_blocked_edges": 14872,
+      "of_which_dry_side_one_end": 13177,
+      "of_which_between_two_water_runs": 1322,
+      "of_which_in_the_water_cannot_tell": 373,
+      "previous_rule_no_road_within_500m": 157580,
+      "previous_rule_no_road_within_500m_but_road_within_500m": 90257
+    }
+  },
+  "cells_with_district_buildings": {
+    "total": 95968,
+    "by_status": {
+      "in_flood_water": 748,
+      "on_blocked_road": 136,
+      "cut_off": 1661,
+      "long_detour": 2092,
+      "uses_unknown_roads": 87,
+      "reachable": 69738,
+      "no_road_route": 272,
+      "no_road_within_500m": 21234
+    }
+  },
+  "analysis_area_incl_buffer": {
+    "buildings": 556417,
+    "cells": 130428
+  },
+  "cut_off_clusters": {
+    "count": 58,
+    "top": [
+      {
+        "rank": 1,
+        "buildings_in_district": 1764,
+        "cells": 521,
+        "centre_lat": 26.29289,
+        "centre_lon": 93.9555,
+        "nearest_place": "Barpathar",
+        "nearest_place_km": 5.63,
+        "normal_km_min": 31.81,
+        "island_road_nodes": 19,
+        "sealed_by_likely_blocked_roads": 1,
+        "blocked_roads": [
+          {
+            "description": "(no name) [unclassified], 2,738 m, 80 m under water, near 26.2806,93.9256",
+            "to_base_network": true
+          }
+        ]
+      },
+      {
+        "rank": 2,
+        "buildings_in_district": 565,
+        "cells": 120,
+        "centre_lat": 26.71229,
+        "centre_lon": 93.79814,
+        "nearest_place": "Kam\u0101rgaom",
+        "nearest_place_km": 9.21,
+        "normal_km_min": 30.5,
+        "island_road_nodes": 3,
+        "sealed_by_likely_blocked_roads": 1,
+        "blocked_roads": [
+          {
+            "description": "(no name) [unclassified], 2,302 m, 149 m under water, near 26.6959,93.8043",
+            "to_base_network": true
+          }
+        ]
+      },
+      {
+        "rank": 3,
+        "buildings_in_district": 304,
+        "cells": 80,
+        "centre_lat": 26.16978,
+        "centre_lon": 93.89402,
+        "nearest_place": "Sarupathar",
+        "nearest_place_km": 4.2,
+        "normal_km_min": 43.83,
+        "island_road_nodes": 1,
+        "sealed_by_likely_blocked_roads": 4,
+        "blocked_roads": [
+          {
+            "description": "(no name) [tertiary], 4,646 m, 869 m under water, near 26.1594,93.9119",
+            "to_base_network": true
+          },
+          {
+            "description": "(no name) [unclassified], 2,496 m, 210 m under water, near 26.1723,93.9006",
+            "to_base_network": true
+          },
+          {
+            "description": "(no name) [primary], 4,436 m, 90 m under water, near 26.1811,93.8792",
+            "to_base_network": true
+          },
+          {
+            "description": "(no name) [primary], 2,512 m, 80 m under water, near 26.1559,93.8925",
+            "to_base_network": true
+          }
+        ]
+      },
+      {
+        "rank": 4,
+        "buildings_in_district": 290,
+        "cells": 96,
+        "centre_lat": 26.6926,
+        "centre_lon": 93.87504,
+        "nearest_place": "Domgaon",
+        "nearest_place_km": 3.01,
+        "normal_km_min": 35.78,
+        "island_road_nodes": 13,
+        "sealed_by_likely_blocked_roads": 3,
+        "blocked_roads": [
+          {
+            "description": "(no name) [residential], 596 m, 129 m under water, near 26.6996,93.8843",
+            "to_base_network": true
+          },
+          {
+            "description": "(no name) [residential], 709 m, 110 m under water, near 26.6981,93.8857",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [residential], 153 m, 38 m under water, near 26.6949,93.8801",
+            "to_base_network": false
+          }
+        ]
+      },
+      {
+        "rank": 5,
+        "buildings_in_district": 246,
+        "cells": 91,
+        "centre_lat": 26.16923,
+        "centre_lon": 93.87114,
+        "nearest_place": "Sarupathar",
+        "nearest_place_km": 3.05,
+        "normal_km_min": 44.19,
+        "island_road_nodes": 0,
+        "sealed_by_likely_blocked_roads": 1,
+        "blocked_roads": [
+          {
+            "description": "(no name) [unclassified], 4,421 m, 70 m under water, near 26.1718,93.8621",
+            "to_base_network": true
+          }
+        ]
+      },
+      {
+        "rank": 6,
+        "buildings_in_district": 214,
+        "cells": 72,
+        "centre_lat": 26.17544,
+        "centre_lon": 93.88251,
+        "nearest_place": "Sarupathar",
+        "nearest_place_km": 2.95,
+        "normal_km_min": 44.63,
+        "island_road_nodes": 0,
+        "sealed_by_likely_blocked_roads": 1,
+        "blocked_roads": [
+          {
+            "description": "(no name) [primary], 4,436 m, 90 m under water, near 26.1811,93.8792",
+            "to_base_network": true
+          }
+        ]
+      },
+      {
+        "rank": 7,
+        "buildings_in_district": 175,
+        "cells": 52,
+        "centre_lat": 26.7048,
+        "centre_lon": 93.92119,
+        "nearest_place": "K\u0101thani",
+        "nearest_place_km": 3.01,
+        "normal_km_min": 30.07,
+        "island_road_nodes": 0,
+        "sealed_by_likely_blocked_roads": 1,
+        "blocked_roads": [
+          {
+            "description": "(no name) [unclassified], 4,648 m, 140 m under water, near 26.7089,93.9144",
+            "to_base_network": true
+          }
+        ]
+      },
+      {
+        "rank": 8,
+        "buildings_in_district": 163,
+        "cells": 39,
+        "centre_lat": 26.09747,
+        "centre_lon": 93.93494,
+        "nearest_place": "Uriamgh\u0101t",
+        "nearest_place_km": 5.08,
+        "normal_km_min": 55.66,
+        "island_road_nodes": 3,
+        "sealed_by_likely_blocked_roads": 1,
+        "blocked_roads": [
+          {
+            "description": "(no name) [unclassified], 3,835 m, 60 m under water, near 26.0993,93.9240",
+            "to_base_network": true
+          }
+        ]
+      },
+      {
+        "rank": 9,
+        "buildings_in_district": 137,
+        "cells": 37,
+        "centre_lat": 26.20569,
+        "centre_lon": 93.96532,
+        "nearest_place": "Uriamgh\u0101t",
+        "nearest_place_km": 7.31,
+        "normal_km_min": 46.6,
+        "island_road_nodes": 1,
+        "sealed_by_likely_blocked_roads": 1,
+        "blocked_roads": [
+          {
+            "description": "(no name) [residential], 2,061 m, 209 m under water, near 26.2036,93.9552",
+            "to_base_network": true
+          }
+        ]
+      },
+      {
+        "rank": 10,
+        "buildings_in_district": 123,
+        "cells": 36,
+        "centre_lat": 26.09637,
+        "centre_lon": 93.89208,
+        "nearest_place": "Uriamgh\u0101t",
+        "nearest_place_km": 7.31,
+        "normal_km_min": 53.1,
+        "island_road_nodes": 1,
+        "sealed_by_likely_blocked_roads": 3,
+        "blocked_roads": [
+          {
+            "description": "(no name) [residential], 569 m, 170 m under water, near 26.0971,93.8900",
+            "to_base_network": true
+          },
+          {
+            "description": "(no name) [unclassified], 1,134 m, 99 m under water, near 26.1009,93.8941",
+            "to_base_network": true
+          },
+          {
+            "description": "(no name) [unclassified], 1,388 m, 60 m under water, near 26.0903,93.8912",
+            "to_base_network": true
+          }
+        ]
+      }
+    ]
+  },
+  "largest_cut_off_cluster": {
+    "rank": 1,
+    "buildings_in_district": 1764,
+    "cells": 521,
+    "centre_lat": 26.29289,
+    "centre_lon": 93.9555,
+    "nearest_place": "Barpathar",
+    "nearest_place_km": 5.63,
+    "normal_km_min": 31.81,
+    "island_road_nodes": 19,
+    "sealed_by_likely_blocked_roads": 1,
+    "blocked_roads": [
+      {
+        "description": "(no name) [unclassified], 2,738 m, 80 m under water, near 26.2806,93.9256",
+        "to_base_network": true
+      }
+    ],
+    "example_cell": {
+      "lat": 26.29808,
+      "lon": 93.95916,
+      "buildings": 28
+    },
+    "blocked_on_normal_route": [
+      "Kachomari - Kadamguri Road [secondary], 3,050 m, 180 m under water, near 26.4031,93.9634",
+      "(no name) [unclassified], 2,738 m, 80 m under water, near 26.2806,93.9256"
+    ]
+  },
+  "files": [
+    "settlements.geojson",
+    "settlements.json"
+  ]
+}
