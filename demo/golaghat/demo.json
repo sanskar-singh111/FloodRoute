@@ -1,0 +1,18 @@
+{
+  "name": "Golaghat",
+  "district": "Golaghat",
+  "state": "Assam",
+  "event_date": null,
+  "before_date": "2026-07-29",
+  "after_date": "2026-08-10",
+  "pass": "DESCENDING",
+  "track": 4,
+  "base_name": "Golaghat town",
+  "default_place": "node/12149701785",
+  "bounds": [
+    93.2901,
+    25.8089,
+    94.1779,
+    26.7924
+  ]
+}

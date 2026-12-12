@@ -1,6 +1,8 @@
-"""FloodRoute demo app: flood water and road access in Golaghat, Assam, 10 Aug 2026.
+"""FloodRoute demo app: flood water and road access, one district at a time.
 
-Reads only demo/golaghat/ (no Earth Engine login, no network calls except the base map).
+Reads only demo/<district>/ (no Earth Engine login, no network calls except the base map).
+Every folder in demo/ with a demo.json (written by scripts/make_demo.py) is listed in the
+district picker; Golaghat is the default.
 
     streamlit run app.py
 
@@ -14,6 +16,8 @@ from __future__ import annotations
 
 import gzip
 import json
+import math
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -21,9 +25,9 @@ import pydeck as pdk
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
-DEMO = ROOT / "demo" / "golaghat"
-STATIC = ROOT / "static" / "golaghat"
-STATIC_URL = "app/static/golaghat"
+DEMO_ROOT = ROOT / "demo"
+STATIC_ROOT = ROOT / "static"
+DEFAULT_DISTRICT = "golaghat"
 # pydeck turns plain strings into JS accessors; quoted strings are passed as values
 PIXELS, METERS = '"pixels"', '"meters"'
 
@@ -65,36 +69,59 @@ def rgb(c) -> str:
     return f"rgb({c[0]},{c[1]},{c[2]})"
 
 
+def day(iso: str, year: bool = True) -> str:
+    """'2026-08-10' -> '10 Aug 2026' (or '10 Aug')."""
+    d = date.fromisoformat(iso)
+    return f"{d.day} {d:%b %Y}" if year else f"{d.day} {d:%b}"
+
+
 # ---------------------------------------------------------------- data
 
 @st.cache_data
-def load_json(name: str) -> dict:
-    return json.loads((DEMO / name).read_text())
+def districts() -> dict[str, str]:
+    """{folder: name shown} for every demo/<folder>/ with a demo.json, Golaghat first."""
+    found = {d.name: json.loads((d / "demo.json").read_text())
+             for d in sorted(DEMO_ROOT.iterdir()) if (d / "demo.json").is_file()}
+    order = sorted(found, key=lambda k: (k != DEFAULT_DISTRICT, found[k]["name"]))
+    return {k: f'{found[k]["name"]}, {found[k]["state"]}' for k in order}
 
 
 @st.cache_data
-def load_cells() -> pd.DataFrame:
-    with gzip.open(DEMO / "settlements.csv.gz", "rt") as f:
+def load_json(folder: str, name: str) -> dict:
+    return json.loads((DEMO_ROOT / folder / name).read_text())
+
+
+@st.cache_data
+def load_cells(folder: str) -> pd.DataFrame:
+    with gzip.open(DEMO_ROOT / folder / "settlements.csv.gz", "rt") as f:
         return pd.read_csv(f)
 
 
 @st.cache_data
-def load_routes() -> dict:
+def load_routes(folder: str) -> dict:
     """{osm_id: {"dry": [paths], "normal": [paths]}}, each path a list of [lon, lat]."""
     out: dict = {}
-    for f in load_json("routes.geojson")["features"]:
+    for f in load_json(folder, "routes.geojson")["features"]:
         p = f["properties"]
         out.setdefault(p["osm_id"], {"dry": [], "normal": []})[p["route"]].append(f["geometry"]["coordinates"])
     return out
 
 
-def static_ok() -> bool:
-    return all((STATIC / n).is_file() for n in ("water.geojson", "new_water.geojson", "roads.geojson"))
+def static_ok(folder: str) -> bool:
+    return all((STATIC_ROOT / folder / n).is_file() for n in ("water.geojson", "new_water.geojson", "roads.geojson"))
 
 
-def layer_data(name: str):
+def layer_data(folder: str, name: str):
     """URL fetched by the browser (cached), or the GeoJSON itself if static/ is missing."""
-    return f"{STATIC_URL}/{name}" if static_ok() else load_json(name)
+    return f"app/static/{folder}/{name}" if static_ok(folder) else load_json(folder, name)
+
+
+def district_view(bounds) -> pdk.ViewState:
+    """Centre on the district; zoom so its larger side fits (zoom 8.6 for Golaghat's ~1 degree)."""
+    west, south, east, north = bounds
+    lat = (south + north) / 2
+    span = max(east - west, (north - south) / math.cos(math.radians(lat)) * 0.9)
+    return pdk.ViewState(latitude=lat, longitude=(west + east) / 2, zoom=round(8.6 + math.log2(0.98 / span), 2))
 
 
 def place_options(places: list[dict]) -> dict[str, dict]:
@@ -115,7 +142,16 @@ def place_options(places: list[dict]) -> dict[str, dict]:
 
 # ---------------------------------------------------------------- page
 
-st.set_page_config(page_title="FloodRoute: Golaghat, 10 Aug 2026", layout="wide")
+st.set_page_config(page_title="FloodRoute", layout="wide")
+choices = districts()
+if not choices:
+    st.error("No district data in demo/. Make some with scripts/make_demo.py.")
+    st.stop()
+folder = st.sidebar.selectbox("District", list(choices), format_func=choices.get, index=0)
+meta = load_json(folder, "demo.json")
+after_day, before_day = day(meta["after_date"]), day(meta["before_date"], year=False)
+
+st.set_page_config(page_title=f"FloodRoute: {meta['name']}, {after_day}", layout="wide")
 st.markdown(
     """
     <style>
@@ -144,16 +180,19 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-run = load_json("run.json")
-access = load_json("access.json")
-sett = load_json("settlements.json")
-acc = load_json("accuracy.json")
-places = load_json("places.geojson")["features"]
+run = load_json(folder, "run.json")
+access = load_json(folder, "access.json")
+sett = load_json(folder, "settlements.json")
+acc = load_json(folder, "accuracy.json")
+places = load_json(folder, "places.geojson")["features"]
 base = access["base"]
+base_name = meta["base_name"]
+event = f"Flood event of {day(meta['event_date'])}. " if meta.get("event_date") else ""
 
-st.markdown("<h1>FloodRoute: flood water and road access in Golaghat, Assam</h1>", unsafe_allow_html=True)
+st.markdown(f"<h1>FloodRoute: flood water and road access in {meta['name']}, {meta['state']}</h1>",
+            unsafe_allow_html=True)
 st.markdown(
-    '<div class="sub">Sentinel-1 radar of 10 Aug 2026, compared with 29 Jul 2026. '
+    f'<div class="sub">{event}Sentinel-1 radar of {after_day}, compared with {day(meta["before_date"])}. '
     "Roads from OpenStreetMap, buildings from Google Open Buildings (mapped in 2023). "
     "Radar estimate, not checked on the ground.</div>",
     unsafe_allow_html=True,
@@ -164,10 +203,10 @@ st.markdown(
 with st.sidebar:
     st.markdown('<div class="sec">Layers</div>', unsafe_allow_html=True)
     show_water = st.checkbox("Surface water", True)
-    show_new = st.checkbox("New water since 29 Jul", True)
+    show_new = st.checkbox(f"New water since {before_day}", True)
     show_roads = st.checkbox("Roads by status", True)
     show_cells = st.checkbox("Settlement cells by status", True)
-    show_base = st.checkbox("Base (Golaghat town)", True)
+    show_base = st.checkbox(f"Base ({base_name})", True)
     st.markdown('<div class="sec">Settlement cells to show</div>', unsafe_allow_html=True)
     cell_statuses = [
         s for s, (label, _, default) in CELL_STATUSES.items()
@@ -179,21 +218,22 @@ with st.sidebar:
     st.markdown('<div class="sec">Route to a place</div>', unsafe_allow_html=True)
     opts = place_options(places)
     labels = ["(none)"] + list(opts)
-    default = next((i for i, k in enumerate(labels) if k.startswith("Uriamgh")), 0)
-    choice = st.selectbox("OSM village, hamlet or town", labels, index=default)
+    default = next((i for i, k in enumerate(labels)
+                    if k in opts and opts[k]["properties"]["osm_id"] == meta.get("default_place")), 0)
+    choice = st.selectbox("OSM village, hamlet or town", labels, index=default, key=f"place_{folder}")
     picked = opts.get(choice)
 
 # ---------------------------------------------------------------- layers
 
 layers = []
 if show_water:
-    layers.append(pdk.Layer("GeoJsonLayer", layer_data("water.geojson"), id="water", stroked=False,
+    layers.append(pdk.Layer("GeoJsonLayer", layer_data(folder, "water.geojson"), id="water", stroked=False,
                             filled=True, get_fill_color=SURFACE, pickable=True))
 if show_new:
-    layers.append(pdk.Layer("GeoJsonLayer", layer_data("new_water.geojson"), id="new_water", stroked=False,
+    layers.append(pdk.Layer("GeoJsonLayer", layer_data(folder, "new_water.geojson"), id="new_water", stroked=False,
                             filled=True, get_fill_color=NEW, pickable=True))
 if cell_statuses:
-    cells = load_cells()
+    cells = load_cells(folder)
     for s in cell_statuses:
         label, colour, _ = CELL_STATUSES[s]
         d = cells[cells["status"] == s]
@@ -213,16 +253,16 @@ if show_roads:
     color = (f"properties.status == 'likely_blocked' ? {ROAD['likely_blocked']} : "
              f"properties.status == 'unknown' ? {ROAD['unknown']} : {ROAD['open']}")
     width = "properties.status == 'open' ? 1 : 3"
-    layers.append(pdk.Layer("GeoJsonLayer", layer_data("roads.geojson"), id="roads", stroked=True,
+    layers.append(pdk.Layer("GeoJsonLayer", layer_data(folder, "roads.geojson"), id="roads", stroked=True,
                             filled=False, get_line_color=color, get_line_width=width,
                             line_width_units=PIXELS, line_width_min_pixels=0.5, pickable=True))
 
-view = pdk.ViewState(latitude=26.42, longitude=93.82, zoom=8.6)
+view = district_view(meta["bounds"])
 route_info = None
 if picked is not None:
     p = picked["properties"]
     lon, lat = picked["geometry"]["coordinates"]
-    r = load_routes().get(p["osm_id"], {"dry": [], "normal": []})
+    r = load_routes(folder).get(p["osm_id"], {"dry": [], "normal": []})
     if r["normal"]:
         layers.append(pdk.Layer("PathLayer", [{"path": x, "tip": "Normal route"} for x in r["normal"]],
                                 id="route_normal", get_path="path", get_color=NORMAL_ROUTE, get_width=7,
@@ -243,14 +283,14 @@ if picked is not None:
     route_info = p
 
 if show_base:
-    layers.append(pdk.Layer("ScatterplotLayer", [{"p": [base["lon"], base["lat"]], "tip": "Base: Golaghat town"}],
+    layers.append(pdk.Layer("ScatterplotLayer", [{"p": [base["lon"], base["lat"]], "tip": f"Base: {base_name}"}],
                             id="base", get_position="p", get_fill_color=[20, 20, 20], get_line_color=[255, 255, 255],
                             stroked=True, line_width_min_pixels=2, get_radius=7, radius_units=PIXELS,
                             pickable=True))
     layers.append(pdk.Layer("TextLayer", [{"p": [base["lon"], base["lat"]], "t": "Base"}], id="base_label",
                             get_position="p", get_text="t", **LABEL))
 
-district = load_json("district.geojson")
+district = load_json(folder, "district.geojson")
 layers.insert(0, pdk.Layer("GeoJsonLayer", district, id="district", stroked=True, filled=False,
                            get_line_color=[40, 40, 40, 220], get_line_width=1.5, line_width_units=PIXELS))
 
@@ -290,12 +330,17 @@ with col_map:
         st.markdown(f'<div class="legend"><b>Settlement cells:</b> {"".join(cell_legend)}</div>',
                     unsafe_allow_html=True)
 
-    t, g = acc["test"], acc["golaghat_chips"]
+    t, g = acc["test"], acc.get("golaghat_chips")
     st.markdown('<div class="sec">Accuracy of the water map</div>', unsafe_allow_html=True)
+    if g:
+        local = (f'on the 11 chips that touch Golaghat (2016), precision {g["precision"]:.2f} / '
+                 f'recall {g["recall"]:.2f}. <b>Conservative estimate, likely an undercount:</b> the radar misses '
+                 "about 4 in 10 water pixels here")
+    else:
+        local = ("not scored in this district. <b>Treat it as a conservative estimate, likely an undercount:</b> "
+                 "around Golaghat the radar missed about 4 in 10 water pixels")
     st.markdown(
-        f'<div class="note">Scored on hand-labelled Sen1Floods11 chips: test IoU {t["iou"]:.2f}; '
-        f'on the 11 chips that touch Golaghat (2016), precision {g["precision"]:.2f} / recall {g["recall"]:.2f}. '
-        "<b>Conservative estimate, likely an undercount:</b> the radar misses about 4 in 10 water pixels here, "
+        f'<div class="note">Scored on hand-labelled Sen1Floods11 chips: test IoU {t["iou"]:.2f}; {local}, '
         "and buildings built after 2023 are not counted.</div>",
         unsafe_allow_html=True,
     )
@@ -316,7 +361,7 @@ with col_side:
             rows.append(("Note", "uses roads with no radar data"))
         st.markdown('<table class="kv">' + "".join(f'<tr><td>{k}</td><td class="v">{v}</td></tr>' for k, v in rows)
                     + "</table>", unsafe_allow_html=True)
-        st.markdown('<div class="note">From the base in Golaghat town, shortest by length. '
+        st.markdown(f'<div class="note">From the base ({base_name}), shortest by length. '
                     "The dry route avoids every road marked likely blocked.</div>", unsafe_allow_html=True)
 
     ha = run["areas_ha"]
@@ -331,8 +376,8 @@ with col_side:
 
     st.markdown('<div class="sec">Water, inside the district</div>', unsafe_allow_html=True)
     st.markdown(table([
-        ("Surface water on 10 Aug", f"{ha['surface_water_after']:,.0f} ha"),
-        ("New water since 29 Jul", f"{ha['new_water']:,.0f} ha"),
+        (f"Surface water on {day(meta['after_date'], year=False)}", f"{ha['surface_water_after']:,.0f} ha"),
+        (f"New water since {before_day}", f"{ha['new_water']:,.0f} ha"),
         ("No radar data", f"{ha['no_radar_data']:,.0f} ha ({ha['no_radar_data'] / ha['district']:.1%})"),
     ]), unsafe_allow_html=True)
 
@@ -350,10 +395,15 @@ with col_side:
         ("Long detour (dry route over 1.5x)", f"{b['long_detour']:,}"),
         ("All buildings (Open Buildings, 2023)", f"{total_b:,}"),
     ]), unsafe_allow_html=True)
+    if top:
+        n_roads = top["sealed_by_likely_blocked_roads"]
+        group = (f'The largest cut-off group has {top["buildings_in_district"]:,} buildings near '
+                 f'{top["centre_lat"]:.3f}, {top["centre_lon"]:.3f}, sealed by {n_roads} flooded '
+                 f'road{"" if n_roads == 1 else "s"}.')
+    else:
+        group = "No building is cut off from the base."
     st.markdown(f'<div class="note">"Side unknown": the building joins its road inside the water, so the tool '
-                f'cannot tell which side it is on. The largest cut-off group has {top["buildings_in_district"]:,} '
-                f'buildings near {top["centre_lat"]:.3f}, {top["centre_lon"]:.3f}, sealed by '
-                f'{top["sealed_by_likely_blocked_roads"]} flooded road.</div>', unsafe_allow_html=True)
+                f'cannot tell which side it is on. {group}</div>', unsafe_allow_html=True)
 
 st.markdown(
     """

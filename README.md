@@ -57,7 +57,8 @@ cp .env.example .env    # then set EE_PROJECT=<your cloud project id>
 .venv/bin/python -m floodroute.evaluate
 
 # 5. Rebuild the app data and the images in docs/img/
-.venv/bin/python scripts/make_demo.py --state Assam --district Golaghat --after-date 2026-08-10
+.venv/bin/python scripts/make_demo.py --state Assam --district Golaghat --after-date 2026-08-10 \
+    --base-name "Golaghat town" --default-place "Uriamghāt"
 .venv/bin/python scripts/make_figures.py
 ```
 
