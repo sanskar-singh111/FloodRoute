@@ -202,8 +202,8 @@ def load_places(state: str, district: str, polygon, data_dir: Path, source=None)
 
     query_poly = places_query_polygon(polygon)
     if source.kind == "geofabrik":
-        log(f"Reading OSM places (village, hamlet, town) from {source.pbf} ...")
-        rows, non_nodes = place_nodes(source.pbf, query_poly, PLACE_TYPES)
+        log(f"Reading OSM places (village, hamlet, town) from {source.describe()} ...")
+        rows, non_nodes = place_nodes(source.pbfs, query_poly, PLACE_TYPES)
         lon = np.array([r["lon"] for r in rows], dtype=float)
         lat = np.array([r["lat"] for r in rows], dtype=float)
         inside = shapely.contains_xy(polygon, lon, lat) if rows else np.zeros(0, bool)

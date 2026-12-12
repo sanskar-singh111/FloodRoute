@@ -1,5 +1,7 @@
 """Reading roads and places from a local OSM extract (a tiny PBF written here; no network)."""
 
+from pathlib import Path
+
 import osmium
 import pytest
 from shapely.geometry import box
@@ -73,18 +75,40 @@ def test_read_poly_with_a_hole_and_two_parts():
     assert poly.area == pytest.approx(100 - 4 + 0.5)
 
 
-def test_pick_zone_needs_the_whole_area_in_one_zone():
+def test_pick_regions_prefers_one_region_that_contains_the_area():
     zones = {"eastern-zone": box(80, 20, 90, 28), "north-eastern-zone": box(89, 21, 98, 30)}
-    assert osm.pick_zone(box(84, 26, 85, 27), zones) == "eastern-zone"
-    assert osm.pick_zone(box(93, 26, 94, 27), zones) == "north-eastern-zone"
-    assert osm.pick_zone(box(89.2, 25, 89.8, 26), zones) == "eastern-zone"  # inside both: first listed
-    with pytest.raises(SystemExit, match="cross the border.*overpass"):
-        osm.pick_zone(box(87, 28, 89.5, 29), zones)
+    assert osm.pick_regions(box(84, 26, 85, 27), zones) == ["eastern-zone"]
+    assert osm.pick_regions(box(93, 26, 94, 27), zones) == ["north-eastern-zone"]
+    assert osm.pick_regions(box(89.2, 25, 89.8, 26), zones) == ["eastern-zone"]  # inside both: first listed
+
+
+def test_pick_regions_adds_regions_until_the_area_is_covered():
+    regions = {"eastern-zone": box(80, 20, 90, 27.3), "central-zone": box(70, 20, 84, 27),
+               "nepal": box(80, 27.2, 89, 31)}
+    area = box(83.8, 26.9, 84.9, 27.6)  # crosses into Nepal and a little into the central zone
+    assert osm.pick_regions(area, regions) == ["eastern-zone", "nepal"]
+    assert osm.pick_regions(box(75, 21, 76, 22), regions) == ["central-zone"]
+    assert osm.pick_regions(box(95, 25, 96, 26), regions) is None
+
+
+def test_network_elements_reads_several_extracts_as_one(tmp_path):
+    a, b = tmp_path / "a.osm.pbf", tmp_path / "b.osm.pbf"
+    write_pbf(a)
+    write_pbf(b)  # the same elements in both files: each kept once
+    els = osm.network_elements([a, b], AREA, "drive")["elements"]
+    assert sorted(e["id"] for e in els if e["type"] == "way") == [100, 102]
+    assert len([e for e in els if e["type"] == "node"]) == 6
+    nodes, _ = osm.place_nodes([a, b], AREA, ("village",))
+    assert [n["id"] for n in nodes] == [10]
 
 
 def test_source_record_and_cache_names():
-    g = osm.OsmSource("geofabrik", "eastern-zone", "data/osm/x.pbf", "2026-12-11T21:21:20Z")
-    assert g.extract_date == "2026-12-11"
-    assert g.cache_tag == "_eastern-zone_20261211"
-    assert g.record()["extract"].endswith("/eastern-zone/eastern-zone-latest.osm.pbf")
+    e = osm.Extract("eastern-zone", Path("data/osm/eastern-zone-latest.osm.pbf"), "2026-12-11T21:21:20Z")
+    n = osm.Extract("nepal", Path("data/osm/nepal-latest.osm.pbf"), "2026-12-10T20:00:00Z")
+    one, two = osm.OsmSource("geofabrik", (e,)), osm.OsmSource("geofabrik", (e, n))
+    assert one.extract_date == "2026-12-11" and one.cache_tag == "_eastern-zone_20261211"
+    assert one.record()["extracts"][0]["url"].endswith("/asia/india/eastern-zone/eastern-zone-latest.osm.pbf")
+    assert two.extract_date == "2026-12-10"  # the oldest of the extracts
+    assert two.cache_tag == "_eastern-zone+nepal_20261210"
+    assert two.record()["extracts"][1]["url"] == "https://download.geofabrik.de/asia/nepal-latest.osm.pbf"
     assert osm.OsmSource("overpass").cache_tag == ""  # earlier Overpass caches keep their names

@@ -126,8 +126,8 @@ def road_graph(state: str, district: str, polygon, data_dir: Path = DATA_DIR,
         log(f"Loading cached road network {path} ...")
         G = ox.load_graphml(path)
     elif source.kind == "geofabrik":
-        log(f"Building the OpenStreetMap drive network from {source.pbf} (cached afterwards) ...")
-        G = graph_from_extract(source.pbf, polygon, network_type="drive", simplify=True, retain_all=True)
+        log(f"Building the OpenStreetMap drive network from {source.describe()} (cached afterwards) ...")
+        G = graph_from_extract(source.pbfs, polygon, network_type="drive", simplify=True, retain_all=True)
         data_dir.mkdir(parents=True, exist_ok=True)
         ox.save_graphml(G, path)
     else:

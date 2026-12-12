@@ -286,7 +286,7 @@ def summary_markdown(run: dict, access: dict, sett: dict, info: dict) -> str:
     osm = run.get("osm") or info.get("osm")
     if osm:
         out += ["", "Roads and places: " + (
-            f"OpenStreetMap, Geofabrik {osm['zone']} extract dated {osm['extract_date']} "
+            f"OpenStreetMap, Geofabrik extract(s) {osm['zone'].replace('+', ', ')}, dated {osm['extract_date']} "
             f"({osm['extract_timestamp_utc']})." if osm["source"] == "geofabrik"
             else "OpenStreetMap via the Overpass API at the time of the run.")]
     for w in info.get("warnings", []):
