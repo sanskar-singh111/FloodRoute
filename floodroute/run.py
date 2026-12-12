@@ -283,6 +283,12 @@ def summary_markdown(run: dict, access: dict, sett: dict, info: dict) -> str:
     out += ["", f"Sentinel-1 IW, VH. {len(sel['before_images'])} before and {len(sel['after_images'])} after "
                 "image slice(s) were mosaicked over the district + "
                 f"{run['settings']['analysis_buffer_km']:g} km."]
+    osm = run.get("osm") or info.get("osm")
+    if osm:
+        out += ["", "Roads and places: " + (
+            f"OpenStreetMap, Geofabrik {osm['zone']} extract dated {osm['extract_date']} "
+            f"({osm['extract_timestamp_utc']})." if osm["source"] == "geofabrik"
+            else "OpenStreetMap via the Overpass API at the time of the run.")]
     for w in info.get("warnings", []):
         out += ["", f"Warning: {w}"]
     out += [
@@ -382,6 +388,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--after-days", type=int, default=AFTER_DAYS,
                    help=f"Look this many days after the event for the after pass (default {AFTER_DAYS})")
     p.add_argument("--yes", action="store_true", help="Do not ask before running")
+    from .roads import add_osm_source_arg
+
+    add_osm_source_arg(p)
     p.add_argument("--outdir", default="outputs", help="Parent folder for results (default: outputs)")
     p.add_argument("--data-dir", default="data", help="Cache folder (default: data)")
     return p
@@ -482,7 +491,7 @@ def main(argv=None) -> None:
 
     # 2-4. Roads, access, settlements (OpenStreetMap; Earth Engine for the building grid)
     common = ["--state", args.state, "--district", args.district, "--after-date", choice.after.date,
-              "--outdir", args.outdir, "--data-dir", args.data_dir]
+              "--outdir", args.outdir, "--data-dir", args.data_dir, "--osm-source", args.osm_source]
     with_base = common + ["--base", f"{lat},{lon}"]
     steps = (("[2/4] Roads", "roads_s", lambda: roads.main(common)),
              ("[3/4] Access to places", "access_s", lambda: access.main(with_base)),
@@ -490,10 +499,13 @@ def main(argv=None) -> None:
     for name, key, fn in steps:
         log(f"\n{name} ...")
         t = time.monotonic()
-        try:
-            with_overpass_retry(name[6:], fn)
-        except OverpassBusy as e:
-            sys.exit(f"\n{e}")
+        if args.osm_source == "overpass":
+            try:
+                with_overpass_retry(name[6:], fn)
+            except OverpassBusy as e:
+                sys.exit(f"\n{e}")
+        else:
+            fn()
         timings[key] = round(time.monotonic() - t)
     timings["total_s"] = round(time.monotonic() - started)
 
@@ -514,8 +526,9 @@ def main(argv=None) -> None:
     for name, p, why in (("after", choice.after, choice.after_reason), ("before", choice.before, choice.before_reason)):
         info[name] = {"date": p.date, "pass": p.orbit_pass, "track": p.track, "coverage": round(p.coverage, 4),
                       "slices": [s.image_id for s in p.scenes], "reason": why}
-    (out_dir / "choice.json").write_text(json.dumps(info, indent=2) + "\n")
     load = lambda n: json.loads((out_dir / n).read_text())  # noqa: E731
+    info["osm"] = load("run.json").get("osm")
+    (out_dir / "choice.json").write_text(json.dumps(info, indent=2) + "\n")
     md = summary_markdown(load("run.json"), load("access.json"), load("settlements.json"), info)
     (out_dir / "summary.md").write_text(md)
     print(f"\nSummary: {out_dir / 'summary.md'}  (radar estimate, not validated)")

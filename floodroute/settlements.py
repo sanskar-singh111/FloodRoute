@@ -427,7 +427,7 @@ def main(argv=None) -> None:
     status = res["status"]
 
     # Nearest OSM place (labels only)
-    places, _ = load_places(args.state, args.district, district, data_dir)
+    places, _ = load_places(args.state, args.district, district, data_dir, args.osm)
     p_utm = places.geometry.to_crs(snap.crs)
     kd = cKDTree(np.column_stack([p_utm.x.values, p_utm.y.values]))
     c_utm = centres.to_crs(snap.crs)
@@ -534,7 +534,8 @@ def main(argv=None) -> None:
         "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "status": "radar estimate, not validated",
         "inputs": {"state": args.state, "district": args.district, "after_date": args.after_date,
-                   "water_mask": str(out_dir / "water_after.tif"), "building_grid": grid_meta},
+                   "water_mask": str(out_dir / "water_after.tif"), "building_grid": grid_meta,
+                   "osm": args.osm.record()},
         "settings": {
             "cell_m": CELL_M, "cell_crs": crs, "min_building_confidence": MIN_CONFIDENCE,
             "max_cell_to_road_m": MAX_ROAD_M,

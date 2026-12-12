@@ -1,8 +1,9 @@
 """FloodRoute Week 2: road status from the Week 1 water mask.
 
-Downloads the OpenStreetMap drivable road network for the analysis area (the GAUL
+Builds the OpenStreetMap drivable road network for the analysis area (the GAUL
 district buffered by the same distance as the Week 1 masks, 5 km by default) with
-OSMnx (cached in data/), then samples the unfiltered water_after.tif along every road
+OSMnx, from a local Geofabrik extract (default, see osm.py) or the Overpass API
+(--osm-source overpass), cached in data/; then samples the unfiltered water_after.tif along every road
 edge, about every 10 m, and gives each edge a status:
 
     likely_blocked  water covers at least MIN_WATER_RUN_M (40 m) of continuous road:
@@ -106,18 +107,29 @@ def _configure_osmnx(data_dir: Path):
     return ox
 
 
-def graph_cache_path(state: str, district: str, buffer_km: float, data_dir: Path = DATA_DIR) -> Path:
-    return data_dir / f"{slug(district)}_{slug(state)}_drive_buf{buffer_km:g}km.graphml"
+def graph_cache_path(state: str, district: str, buffer_km: float, data_dir: Path = DATA_DIR,
+                     cache_tag: str = "") -> Path:
+    return data_dir / f"{slug(district)}_{slug(state)}_drive_buf{buffer_km:g}km{cache_tag}.graphml"
 
 
 def road_graph(state: str, district: str, polygon, data_dir: Path = DATA_DIR,
-               buffer_km: float = 0.0) -> nx.MultiGraph:
-    """Undirected OSM drive network inside the (analysis-area) polygon; cached as GraphML in data/."""
+               buffer_km: float = 0.0, source=None) -> nx.MultiGraph:
+    """Undirected OSM drive network inside the (analysis-area) polygon; cached as GraphML in data/.
+
+    source: an osm.OsmSource (default: Overpass, as before)."""
+    from .osm import OsmSource, graph_from_extract
+
+    source = source or OsmSource("overpass")
     ox = _configure_osmnx(data_dir)
-    path = graph_cache_path(state, district, buffer_km, data_dir)
+    path = graph_cache_path(state, district, buffer_km, data_dir, source.cache_tag)
     if path.exists():
         log(f"Loading cached road network {path} ...")
         G = ox.load_graphml(path)
+    elif source.kind == "geofabrik":
+        log(f"Building the OpenStreetMap drive network from {source.pbf} (cached afterwards) ...")
+        G = graph_from_extract(source.pbf, polygon, network_type="drive", simplify=True, retain_all=True)
+        data_dir.mkdir(parents=True, exist_ok=True)
+        ox.save_graphml(G, path)
     else:
         log("Downloading the OpenStreetMap drive network with OSMnx (Overpass; cached afterwards) ...")
         G = ox.graph_from_polygon(polygon, network_type="drive", simplify=True, retain_all=True)
@@ -328,6 +340,15 @@ def add_common_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--min-water-run-m", type=float, default=MIN_WATER_RUN_M,
                    help=f"Continuous water along a road for likely_blocked, metres; "
                         f"/ {SAMPLE_SPACING_M:g} m = consecutive samples (default {MIN_WATER_RUN_M:g} m = 4 samples)")
+    add_osm_source_arg(p)
+
+
+def add_osm_source_arg(p: argparse.ArgumentParser, default: str | None = None) -> None:
+    from .osm import DEFAULT_SOURCE, SOURCES
+
+    p.add_argument("--osm-source", choices=SOURCES, default=default or DEFAULT_SOURCE,
+                   help="Where OpenStreetMap roads and places come from: a local Geofabrik extract, downloaded "
+                        "once into data/osm/ (default), or the Overpass API")
 
 
 def mask_buffer_km(out_dir: Path) -> float:
@@ -342,14 +363,30 @@ def mask_buffer_km(out_dir: Path) -> float:
     return float(km)
 
 
+def record_osm_source(out_dir: Path, source) -> None:
+    """Note in run.json where the OSM data came from (and the extract date)."""
+    path = out_dir / "run.json"
+    run = json.loads(path.read_text())
+    if run.get("osm") != source.record():
+        run["osm"] = source.record()
+        path.write_text(json.dumps(run, indent=2) + "\n")
+
+
 def load_and_classify(args):
-    """Shared by roads, access and settlements: returns (out_dir, district, analysis, G, edges)."""
+    """Shared by roads, access and settlements: returns (out_dir, district, analysis, G, edges).
+
+    Also sets args.osm (the osm.OsmSource used) and records it in run.json."""
+    from . import osm
+
     out_dir = require_flood_outputs(args.state, args.district, args.after_date, Path(args.outdir))
     data_dir = Path(args.data_dir)
     buffer_km = mask_buffer_km(out_dir)
     district = district_polygon(args.state, args.district, data_dir)
     analysis = analysis_polygon(district, buffer_km)
-    G = road_graph(args.state, args.district, analysis, data_dir, buffer_km)
+    args.osm = osm.resolve(getattr(args, "osm_source", None) or osm.DEFAULT_SOURCE, analysis, data_dir)
+    log(f"OpenStreetMap source: {args.osm.describe()}")
+    record_osm_source(out_dir, args.osm)
+    G = road_graph(args.state, args.district, analysis, data_dir, buffer_km, args.osm)
     log(f"Sampling water_after.tif along {G.number_of_edges():,} road edges every ~{SAMPLE_SPACING_M:g} m ...")
     edges = classify_edges(G, out_dir / "water_after.tif", args.min_water_run_m)
     add_district_lengths(edges, district)

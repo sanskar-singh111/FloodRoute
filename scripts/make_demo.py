@@ -161,6 +161,8 @@ def main(argv=None) -> None:
     src = Path(args.outdir) / f"{slug(args.district)}_{args.after_date}"
     if not (src / "settlements.json").exists():
         sys.exit(f"{src}/ has no finished run (settlements.json is missing). Run floodroute.run first.")
+    # Rebuild the routes on the same road network as the run (runs before Geofabrik used Overpass)
+    args.osm_source = json.loads((src / "run.json").read_text()).get("osm", {}).get("source", "overpass")
     display = args.name or args.district
     dst = args.demo_dir / slug(display).lower()
     dst.mkdir(parents=True, exist_ok=True)

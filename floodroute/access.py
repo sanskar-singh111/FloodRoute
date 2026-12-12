@@ -184,21 +184,64 @@ def _fetch_places_once(ox, query_poly, url: str):
     return ox.features_from_polygon(query_poly, tags={"place": list(PLACE_TYPES)})
 
 
-def load_places(state: str, district: str, polygon, data_dir: Path) -> tuple[gpd.GeoDataFrame, int]:
+def load_places(state: str, district: str, polygon, data_dir: Path, source=None) -> tuple[gpd.GeoDataFrame, int]:
     """OSM nodes tagged place=village/hamlet/town inside the polygon (cached). Returns (places, non_node_count).
 
-    One Overpass request for a simplified polygon (OSMnx is told not to split it),
-    retried once on a mirror if the main server fails, then clipped locally.
+    source: an osm.OsmSource. From a Geofabrik extract, the place nodes inside the query polygon are read
+    from the file. From Overpass (the default when no source is given): one request for a simplified
+    polygon (OSMnx is told not to split it), retried once on a mirror if the main server fails. Either
+    way the nodes are then clipped to the exact district polygon.
     """
-    path = data_dir / f"{slug(district)}_{slug(state)}_places.geojson"
+    from .osm import OsmSource, place_nodes
+
+    source = source or OsmSource("overpass")
+    path = data_dir / f"{slug(district)}_{slug(state)}_places{source.cache_tag}.geojson"
     meta = path.with_suffix(".json")
     if path.exists():
         return gpd.read_file(path), json.loads(meta.read_text())["non_node_places"]
 
+    query_poly = places_query_polygon(polygon)
+    if source.kind == "geofabrik":
+        log(f"Reading OSM places (village, hamlet, town) from {source.pbf} ...")
+        rows, non_nodes = place_nodes(source.pbf, query_poly, PLACE_TYPES)
+        lon = np.array([r["lon"] for r in rows], dtype=float)
+        lat = np.array([r["lat"] for r in rows], dtype=float)
+        inside = shapely.contains_xy(polygon, lon, lat) if rows else np.zeros(0, bool)
+        log(f"  {len(rows)} place nodes in the query area, {int(inside.sum())} inside the district polygon")
+        kept = [r for r, ok in zip(rows, inside) if ok]
+        places = gpd.GeoDataFrame(
+            {
+                "osm_id": [f"node/{r['id']}" for r in kept],
+                "name": [r["name"] or r["name:en"] or "(unnamed)" for r in kept],
+                "place": [r["place"] for r in kept],
+            },
+            geometry=gpd.points_from_xy([r["lon"] for r in kept], [r["lat"] for r in kept]),
+            crs="EPSG:4326",
+        )
+        used, n_query = source.record(), len(rows)
+        query = (f"place in {list(PLACE_TYPES)}, nodes in the district polygon buffered+simplified "
+                 f"{QUERY_SIMPLIFY_DEG} deg, read from the extract; non-node count is ways only")
+    else:
+        places, non_nodes, used, n_query, inside = _places_from_overpass(polygon, query_poly, data_dir)
+        query = (f"place in {list(PLACE_TYPES)}, district polygon buffered+simplified {QUERY_SIMPLIFY_DEG} deg, "
+                 "one request")
+
+    data_dir.mkdir(parents=True, exist_ok=True)
+    places.to_file(path, driver="GeoJSON")
+    meta.write_text(json.dumps({
+        "non_node_places": non_nodes,
+        "overpass_url" if source.kind == "overpass" else "osm": used,
+        "query": query,
+        "nodes_in_query_area": int(n_query),
+        "nodes_inside_district": int(np.sum(inside)),
+    }, indent=2))
+    return places, non_nodes
+
+
+def _places_from_overpass(polygon, query_poly, data_dir: Path):
     ox = _configure_osmnx(data_dir)
     ox.settings.max_query_area_size = 1e12  # m2; large enough that OSMnx sends a single query
     ox.settings.requests_timeout = 300
-    query_poly = places_query_polygon(polygon)
     log(f"Downloading OSM places (village, hamlet, town) in one Overpass request "
         f"({len(query_poly.exterior.coords) if query_poly.geom_type == 'Polygon' else '?'} vertices) ...")
     used = MAIN_OVERPASS
@@ -230,17 +273,7 @@ def load_places(state: str, district: str, polygon, data_dir: Path) -> tuple[gpd
         geometry=nodes.geometry.values,
         crs="EPSG:4326",
     ).reset_index(drop=True)
-    data_dir.mkdir(parents=True, exist_ok=True)
-    places.to_file(path, driver="GeoJSON")
-    non_nodes = int((~is_node).sum())
-    meta.write_text(json.dumps({
-        "non_node_places": non_nodes,
-        "overpass_url": used,
-        "query": f"place in {list(PLACE_TYPES)}, district polygon buffered+simplified {QUERY_SIMPLIFY_DEG} deg, one request",
-        "nodes_in_query_area": int(len(inside)),
-        "nodes_inside_district": int(inside.sum()),
-    }, indent=2))
-    return places, non_nodes
+    return places, int((~is_node).sum()), used, len(inside), inside
 
 
 class Snapper:
@@ -365,7 +398,7 @@ def main(argv=None) -> None:
             print(f"  - {describe_edge(G, *e)}")
 
     # Places
-    places, non_nodes = load_places(args.state, args.district, polygon, data_dir)
+    places, non_nodes = load_places(args.state, args.district, polygon, data_dir, args.osm)
     utm = snap.project(places.geometry)
     nodes, node_dist = snap.nearest_nodes(utm)
     places["node"] = nodes
@@ -408,7 +441,7 @@ def main(argv=None) -> None:
         "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "status": "radar estimate, not validated",
         "inputs": {"state": args.state, "district": args.district, "after_date": args.after_date,
-                   "water_mask": str(out_dir / "water_after.tif")},
+                   "water_mask": str(out_dir / "water_after.tif"), "osm": args.osm.record()},
         "settings": {
             "osm_network": "OSMnx network_type='drive', simplified, undirected, all fragments kept",
             "sample_spacing_m": 10, "likely_blocked_min_water_run_m": args.min_water_run_m,
