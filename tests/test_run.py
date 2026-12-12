@@ -236,17 +236,35 @@ def test_other_errors_are_not_retried():
 
 # ---------------------------------------------------------------- summary
 
-def test_summary_markdown_from_the_golaghat_results():
+def golaghat_summary_inputs():
     load = lambda n: json.loads((DEMO / n).read_text())  # noqa: E731
     info = {"district": "Golaghat", "state": "Assam", "event_date": "2026-08-05",
             "created_utc": "2026-12-12T00:00:00+00:00", "warnings": [],
             "base": {"name": "Golaghat, Assam", "lat": 26.51083, "lon": 93.97437, "how": "geocoded"},
             "after": {"date": "2026-08-10", "pass": "DESCENDING", "track": 4, "coverage": 0.97, "reason": "first"},
             "before": {"date": "2026-07-29", "pass": "DESCENDING", "track": 4, "coverage": 0.97, "reason": "latest"}}
-    md = run.summary_markdown(load("run.json"), load("access.json"), load("settlements.json"), info)
+    return load("run.json"), load("access.json"), load("settlements.json"), info
+
+
+def test_summary_markdown_from_the_golaghat_results():
+    md = run.summary_markdown(*golaghat_summary_inputs())
     assert "**Radar estimate, not validated.**" in md
     assert "| Surface water on 2026-08-10 | 30,955 ha |" in md
     assert "| New water since 2026-07-29 | 4,470 ha |" in md
     assert "| In flood water | 1,160 |" in md
     assert "| Cut off from the base | 5,507 |" in md
     assert "## Largest cut-off cluster" in md and "sealed off by" in md
+
+
+def test_summary_notes_when_routes_are_limited_to_india():
+    r, access, sett, info = golaghat_summary_inputs()
+    r = {**r, "osm": {"source": "geofabrik", "zone": "eastern-zone+central-zone", "extract_date": "2026-12-11",
+                          "extract_timestamp_utc": "2026-12-11T21:21:20Z",
+                          "road_network_area": {"limited_to": "India", "clipped": True, "removed_km2": 807.4,
+                                                "boundary": "FAO GAUL 2025 (x): y",
+                                                "why": "a route through another country is not practical for Indian rescue teams"}}}
+    md = run.summary_markdown(r, access, sett, info)
+    assert "Geofabrik extract(s) eastern-zone, central-zone, dated 2026-12-11" in md
+    assert "limited to India: 807 km²" in md and "not practical for Indian rescue teams" in md
+    r["osm"]["road_network_area"]["clipped"] = False
+    assert "limited to India" not in run.summary_markdown(r, access, sett, info)

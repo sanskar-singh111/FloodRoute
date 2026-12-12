@@ -140,3 +140,58 @@ def clip_polygons_area_ha(gdf: gpd.GeoDataFrame, polygon) -> float:
 
     clipped = shapely.intersection(gdf.geometry.values, polygon)
     return float(gpd.GeoSeries(clipped, crs=gdf.crs).to_crs(EQUAL_AREA_CRS).area.sum() / 10_000)
+
+
+# ---------------------------------------------------------------- road network limited to India
+
+COUNTRY = "India"
+GAUL_LEVEL1 = "FAO/GAUL/2025/level1"
+COUNTRY_BOUNDARY = (f"FAO GAUL 2025 ({GAUL_LEVEL1}): the states with GAUL0_NAME = {COUNTRY}, dissolved; the same "
+                    "dataset as the district outlines, so the district itself is never cut")
+MIN_REMOVED_KM2 = 0.01  # less than this outside the country (boundary rounding) leaves the area unchanged
+WHY_COUNTRY = "a route through another country is not practical for Indian rescue teams"
+
+
+def limit_to_country(analysis, country_geom, crs=None) -> tuple:
+    """(road network area, record). The analysis area minus anything outside the country; unchanged
+    (the same object) when less than MIN_REMOVED_KM2 lies outside."""
+    crs = crs or utm_crs(analysis)
+    inside = shapely.make_valid(shapely.intersection(analysis, country_geom))
+    removed = shapely.difference(analysis, inside)
+    km2 = float(gpd.GeoSeries([removed], crs="EPSG:4326").to_crs(crs).area.iloc[0] / 1e6)
+    clipped = km2 >= MIN_REMOVED_KM2
+    record = {"limited_to": COUNTRY, "boundary": COUNTRY_BOUNDARY, "why": WHY_COUNTRY,
+              "clipped": clipped, "removed_km2": round(km2, 1)}
+    if not clipped:
+        return analysis, record
+    if inside.geom_type == "GeometryCollection":  # keep polygons only
+        inside = shapely.union_all([g for g in inside.geoms if g.geom_type in ("Polygon", "MultiPolygon")])
+    return inside, record
+
+
+def country_part(state: str, district: str, analysis, buffer_km: float, data_dir: Path = DATA_DIR):
+    """The country (GAUL 2025 states of India, dissolved) inside the analysis area's bounding box.
+    Fetched from Earth Engine once and cached in data/."""
+    path = data_dir / f"{slug(district)}_{slug(state)}_{COUNTRY.lower()}_gaul2025_buf{buffer_km:g}km.geojson"
+    if path.exists():
+        return shape(json.loads(path.read_text())["features"][0]["geometry"])
+
+    import ee
+
+    from .flood import init_earth_engine, load_project
+
+    log(f"Fetching the {COUNTRY} border near {district} from {GAUL_LEVEL1} (cached afterwards) ...")
+    init_earth_engine(load_project())
+    w, s, e, n = analysis.bounds
+    rect = ee.Geometry.Rectangle([w - 0.01, s - 0.01, e + 0.01, n + 0.01], None, False)
+    states = (ee.FeatureCollection(GAUL_LEVEL1).filter(ee.Filter.eq("GAUL0_NAME", COUNTRY))
+              .filterBounds(rect))
+    geom = states.union(1).geometry().intersection(rect, ee.ErrorMargin(1)).getInfo()
+    geom = shapely.make_valid(shape(geom))
+    save_district(path, mapping(geom), state, district, COUNTRY_BOUNDARY)
+    return geom
+
+
+def road_network_area(state: str, district: str, analysis, buffer_km: float, data_dir: Path = DATA_DIR):
+    """(polygon for the road network, record): the analysis area, without any part outside India."""
+    return limit_to_country(analysis, country_part(state, district, analysis, buffer_km, data_dir))

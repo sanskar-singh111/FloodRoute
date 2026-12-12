@@ -113,15 +113,16 @@ def graph_cache_path(state: str, district: str, buffer_km: float, data_dir: Path
 
 
 def road_graph(state: str, district: str, polygon, data_dir: Path = DATA_DIR,
-               buffer_km: float = 0.0, source=None) -> nx.MultiGraph:
+               buffer_km: float = 0.0, source=None, area_tag: str = "") -> nx.MultiGraph:
     """Undirected OSM drive network inside the (analysis-area) polygon; cached as GraphML in data/.
 
-    source: an osm.OsmSource (default: Overpass, as before)."""
+    source: an osm.OsmSource (default: Overpass, as before). area_tag: added to the cache name when
+    the polygon is not the plain analysis area (e.g. '_india' when clipped to India)."""
     from .osm import OsmSource, graph_from_extract
 
     source = source or OsmSource("overpass")
     ox = _configure_osmnx(data_dir)
-    path = graph_cache_path(state, district, buffer_km, data_dir, source.cache_tag)
+    path = graph_cache_path(state, district, buffer_km, data_dir, area_tag + source.cache_tag)
     if path.exists():
         log(f"Loading cached road network {path} ...")
         G = ox.load_graphml(path)
@@ -363,30 +364,38 @@ def mask_buffer_km(out_dir: Path) -> float:
     return float(km)
 
 
-def record_osm_source(out_dir: Path, source) -> None:
-    """Note in run.json where the OSM data came from (and the extract date)."""
+def record_osm_source(out_dir: Path, record: dict) -> None:
+    """Note in run.json where the OSM data came from (and the extract date) and the road network area."""
     path = out_dir / "run.json"
     run = json.loads(path.read_text())
-    if run.get("osm") != source.record():
-        run["osm"] = source.record()
+    if run.get("osm") != record:
+        run["osm"] = record
         path.write_text(json.dumps(run, indent=2) + "\n")
 
 
 def load_and_classify(args):
     """Shared by roads, access and settlements: returns (out_dir, district, analysis, G, edges).
 
-    Also sets args.osm (the osm.OsmSource used) and records it in run.json."""
+    The road network covers the analysis area minus any part outside India (area.road_network_area).
+    Also sets args.osm (the osm.OsmSource used) and args.osm_record, and records them in run.json."""
     from . import osm
+    from .area import road_network_area
 
     out_dir = require_flood_outputs(args.state, args.district, args.after_date, Path(args.outdir))
     data_dir = Path(args.data_dir)
     buffer_km = mask_buffer_km(out_dir)
     district = district_polygon(args.state, args.district, data_dir)
     analysis = analysis_polygon(district, buffer_km)
-    args.osm = osm.resolve(getattr(args, "osm_source", None) or osm.DEFAULT_SOURCE, analysis, data_dir)
+    roads_area, limit = road_network_area(args.state, args.district, analysis, buffer_km, data_dir)
+    if limit["clipped"]:
+        log(f"Road network limited to {limit['limited_to']}: {limit['removed_km2']:,.1f} km2 of the buffer is "
+            "outside it and left out")
+    args.osm = osm.resolve(getattr(args, "osm_source", None) or osm.DEFAULT_SOURCE, roads_area, data_dir)
     log(f"OpenStreetMap source: {args.osm.describe()}")
-    record_osm_source(out_dir, args.osm)
-    G = road_graph(args.state, args.district, analysis, data_dir, buffer_km, args.osm)
+    args.osm_record = {**args.osm.record(), "road_network_area": limit}
+    record_osm_source(out_dir, args.osm_record)
+    G = road_graph(args.state, args.district, roads_area, data_dir, buffer_km, args.osm,
+                   "_india" if limit["clipped"] else "")
     log(f"Sampling water_after.tif along {G.number_of_edges():,} road edges every ~{SAMPLE_SPACING_M:g} m ...")
     edges = classify_edges(G, out_dir / "water_after.tif", args.min_water_run_m)
     add_district_lengths(edges, district)

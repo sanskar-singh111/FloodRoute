@@ -91,3 +91,28 @@ def test_clip_polygons_area():
     gdf = gpd.GeoDataFrame(geometry=[box(93.955, 26.50, 93.965, 26.51)], crs="EPSG:4326")
     full = gdf.to_crs("EPSG:6933").area.iloc[0] / 10_000
     assert clip_polygons_area_ha(gdf, DISTRICT) == pytest.approx(full / 2, rel=1e-6)
+
+
+# ---------------------------------------------------------------- road network limited to India
+
+def test_limit_to_country_leaves_an_area_inside_the_country_unchanged():
+    from shapely.geometry import box
+
+    from floodroute.area import limit_to_country
+
+    analysis = box(93.3, 25.8, 94.2, 26.8)
+    out, rec = limit_to_country(analysis, box(90, 20, 97, 29))
+    assert out is analysis and rec["clipped"] is False and rec["removed_km2"] == 0
+    assert rec["limited_to"] == "India" and "not practical" in rec["why"]
+
+
+def test_limit_to_country_drops_the_part_across_the_border():
+    from shapely.geometry import box
+
+    from floodroute.area import limit_to_country
+
+    analysis = box(84.0, 27.0, 84.1, 27.2)
+    out, rec = limit_to_country(analysis, box(80, 20, 90, 27.1))  # the border at 27.1 N
+    assert rec["clipped"] is True
+    assert out.bounds == pytest.approx((84.0, 27.0, 84.1, 27.1))
+    assert rec["removed_km2"] == pytest.approx(9.9 * 11.1, rel=0.03)  # ~0.1 deg x 0.1 deg at 27 N

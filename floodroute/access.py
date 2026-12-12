@@ -441,7 +441,7 @@ def main(argv=None) -> None:
         "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "status": "radar estimate, not validated",
         "inputs": {"state": args.state, "district": args.district, "after_date": args.after_date,
-                   "water_mask": str(out_dir / "water_after.tif"), "osm": args.osm.record()},
+                   "water_mask": str(out_dir / "water_after.tif"), "osm": args.osm_record},
         "settings": {
             "osm_network": "OSMnx network_type='drive', simplified, undirected, all fragments kept",
             "sample_spacing_m": 10, "likely_blocked_min_water_run_m": args.min_water_run_m,

@@ -535,7 +535,7 @@ def main(argv=None) -> None:
         "status": "radar estimate, not validated",
         "inputs": {"state": args.state, "district": args.district, "after_date": args.after_date,
                    "water_mask": str(out_dir / "water_after.tif"), "building_grid": grid_meta,
-                   "osm": args.osm.record()},
+                   "osm": args.osm_record},
         "settings": {
             "cell_m": CELL_M, "cell_crs": crs, "min_building_confidence": MIN_CONFIDENCE,
             "max_cell_to_road_m": MAX_ROAD_M,

@@ -1,10 +1,12 @@
 """OpenStreetMap data from local Geofabrik extracts instead of the Overpass API.
 
 The India extracts on download.geofabrik.de are split into six zones. The zone whose
-boundary (.poly) contains the analysis area (district + buffer) is used. Where the buffer
-runs past one zone (into another zone, or across the border into Nepal, Bangladesh and
-so on), the fewest extracts that together cover it are used and read as one. Each
-.osm.pbf is downloaded once into data/osm/ and checked against Geofabrik's MD5.
+boundary (.poly) contains the road network area (district + buffer, limited to India) is
+used; where that area runs into a second zone, the fewest zones that together cover it are
+read as one. Each .osm.pbf is downloaded once into data/osm/ and checked against
+Geofabrik's MD5. Where the GAUL border of India lies a little beyond Geofabrik's zone
+boundary (which follows the OpenStreetMap border), thin slivers are left uncovered: up to
+MAX_UNCOVERED of the area is accepted and its size recorded.
 
 The road network is built exactly as osmnx.graph_from_polygon(network_type="drive")
 builds it from Overpass: the same 'drive' way filter (OSMnx's own PBF matcher), the
@@ -28,11 +30,10 @@ from shapely.geometry import MultiPolygon, Polygon
 GEOFABRIK = "https://download.geofabrik.de"
 GEOFABRIK_INDIA = f"{GEOFABRIK}/asia/india"
 ZONES = ("central-zone", "eastern-zone", "north-eastern-zone", "northern-zone", "southern-zone", "western-zone")
-# Neighbours a district buffer can reach (China is left out: its extract is over 1 GB)
-NEIGHBOURS = ("nepal", "bangladesh", "bhutan", "myanmar", "pakistan", "sri-lanka")
 SOURCES = ("geofabrik", "overpass")
 DEFAULT_SOURCE = "geofabrik"
-COVER_TOLERANCE = 1e-6  # share of the area that may be left uncovered (boundary rounding)
+COVER_TOLERANCE = 1e-6  # share of the area treated as covered (boundary rounding)
+MAX_UNCOVERED = 0.005   # share that may stay uncovered: slivers where the GAUL and OSM borders differ
 
 
 def log(msg: str) -> None:
@@ -59,6 +60,7 @@ class Extract:
 class OsmSource:
     kind: str                            # "geofabrik" or "overpass"
     extracts: tuple[Extract, ...] = ()
+    uncovered_km2: float = 0.0           # part of the area that no extract covers
 
     @property
     def pbfs(self) -> list[Path]:
@@ -90,7 +92,8 @@ class OsmSource:
         return {"source": "geofabrik", "zone": self.regions, "extract_date": self.extract_date,
                 "extract_timestamp_utc": self.timestamp,
                 "extracts": [{"region": e.region, "url": region_url(e.region, "-latest.osm.pbf"),
-                              "file": str(e.pbf), "timestamp_utc": e.timestamp} for e in self.extracts]}
+                              "file": str(e.pbf), "timestamp_utc": e.timestamp} for e in self.extracts],
+                "area_not_in_any_extract_km2": round(self.uncovered_km2, 1)}
 
     def describe(self) -> str:
         if self.kind == "overpass":
@@ -125,9 +128,10 @@ def read_poly(text: str):
     return polys[0] if len(polys) == 1 else MultiPolygon(polys)
 
 
-def pick_regions(area, region_polys: dict) -> list[str] | None:
+def pick_regions(area, region_polys: dict, max_uncovered: float = COVER_TOLERANCE) -> list[str] | None:
     """The fewest regions that cover the area: one that contains it if there is one (in the order
-    given), else regions added largest-overlap first until the area is covered. None if it can't be."""
+    given), else regions added largest-overlap first until the area is covered or no region adds
+    anything. None if more than `max_uncovered` of the area is still left."""
     for name, poly in region_polys.items():
         if poly.contains(area):
             return [name]
@@ -136,9 +140,11 @@ def pick_regions(area, region_polys: dict) -> list[str] | None:
         gains = {n: shapely.intersection(p, left).area for n, p in region_polys.items() if n not in chosen}
         best = max(gains, key=gains.get, default=None)
         if best is None or gains[best] == 0:
-            return None
+            break
         chosen.append(best)
         left = shapely.difference(left, region_polys[best])
+    if not chosen or left.area > max(max_uncovered, COVER_TOLERANCE) * area.area:
+        return None
     return chosen
 
 
@@ -216,19 +222,28 @@ def resolve(kind: str, area, data_dir: Path) -> OsmSource:
     if kind != "geofabrik":
         raise ValueError(f"--osm-source must be one of {SOURCES}, got {kind!r}")
     osm_dir = data_dir / "osm"
-    regions = pick_regions(area, region_polygons(ZONES, osm_dir))
-    if regions is None or len(regions) > 1:  # beyond India's zones: look at the neighbours too
-        regions = pick_regions(area, region_polygons(ZONES + NEIGHBOURS, osm_dir))
+    polys = region_polygons(ZONES, osm_dir)
+    regions = pick_regions(area, polys, MAX_UNCOVERED)
     if regions is None:
-        sys.exit("Geofabrik's India and neighbouring extracts do not cover this district and its buffer. "
+        sys.exit("Geofabrik's India zone extracts do not cover this district and its buffer. "
                  "Use --osm-source overpass.")
+    left = area
+    for r in regions:
+        left = shapely.difference(left, polys[r])
+    import geopandas as gpd
+
+    crs = gpd.GeoSeries([area], crs="EPSG:4326").estimate_utm_crs()
+    uncovered = float(gpd.GeoSeries([left], crs="EPSG:4326").to_crs(crs).area.iloc[0] / 1e6) if not left.is_empty else 0.0
     if len(regions) > 1:
         log(f"The district and its buffer need {len(regions)} Geofabrik extracts: {', '.join(regions)}")
+    if uncovered >= 0.05:
+        log(f"  {uncovered:,.1f} km2 of the area is in no India zone extract (where the GAUL and OpenStreetMap "
+            "borders differ); roads there, if any, are missing")
     extracts = []
     for r in regions:
         pbf = ensure_extract(r, osm_dir)
         extracts.append(Extract(r, pbf, extract_timestamp(pbf)))
-    return OsmSource("geofabrik", tuple(extracts))
+    return OsmSource("geofabrik", tuple(extracts), uncovered)
 
 
 # ---------------------------------------------------------------- reading the extracts

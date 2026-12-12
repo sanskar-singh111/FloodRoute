@@ -91,6 +91,14 @@ def test_pick_regions_adds_regions_until_the_area_is_covered():
     assert osm.pick_regions(box(95, 25, 96, 26), regions) is None
 
 
+def test_pick_regions_accepts_a_small_uncovered_sliver():
+    zones = {"eastern-zone": box(80, 20, 90, 27.3)}
+    area = box(84, 26.3, 85, 27.302)  # 0.2% of it is north of the zone
+    assert osm.pick_regions(area, zones) is None
+    assert osm.pick_regions(area, zones, max_uncovered=0.005) == ["eastern-zone"]
+    assert osm.pick_regions(box(84, 26.3, 85, 27.4), zones, max_uncovered=0.005) is None  # 10%: too much
+
+
 def test_network_elements_reads_several_extracts_as_one(tmp_path):
     a, b = tmp_path / "a.osm.pbf", tmp_path / "b.osm.pbf"
     write_pbf(a)

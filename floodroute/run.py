@@ -289,6 +289,12 @@ def summary_markdown(run: dict, access: dict, sett: dict, info: dict) -> str:
             f"OpenStreetMap, Geofabrik extract(s) {osm['zone'].replace('+', ', ')}, dated {osm['extract_date']} "
             f"({osm['extract_timestamp_utc']})." if osm["source"] == "geofabrik"
             else "OpenStreetMap via the Overpass API at the time of the run.")]
+        limit = osm.get("road_network_area") or {}
+        if limit.get("clipped"):
+            out += ["", f"Roads and routes are limited to {limit['limited_to']}: "
+                        f"{limit['removed_km2']:,.0f} km² of the {run['settings']['analysis_buffer_km']:g} km buffer "
+                        f"lies across the border and was left out, because {limit['why']}. "
+                        f"Border: {limit['boundary'].split(':')[0]}."]
     for w in info.get("warnings", []):
         out += ["", f"Warning: {w}"]
     out += [
