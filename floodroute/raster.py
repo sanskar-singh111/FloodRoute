@@ -31,6 +31,7 @@ TOO_LARGE_HINTS = (
     "too large",
     "too many pixels",
     "memory limit",
+    "memory capacity exceeded",
     "timed out",
     "computation timed out",
 )
