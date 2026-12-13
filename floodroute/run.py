@@ -32,6 +32,8 @@ MIN_AFTER_COVERAGE = 0.80
 MIN_BEFORE_GAP_DAYS = 3
 BEFORE_DAYS = 30
 AFTER_DAYS = 10
+STEP_NAMES = ("roads", "access", "buildings")
+STEP_OUTPUTS = {"roads": "roads.geojson", "access": "access.json", "buildings": "settlements.json"}
 OVERPASS_WAITS_S = (60, 180)  # pauses before the 2nd and 3rd try of a step that uses Overpass
 
 STATUS_LABELS = {
@@ -394,6 +396,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--after-days", type=int, default=AFTER_DAYS,
                    help=f"Look this many days after the event for the after pass (default {AFTER_DAYS})")
     p.add_argument("--yes", action="store_true", help="Do not ask before running")
+    p.add_argument("--start-at", choices=STEP_NAMES, default=STEP_NAMES[0],
+                   help="After a run stopped part-way: skip the steps before this one, whose results are "
+                        "already in the output folder (default: roads, i.e. run everything)")
     from .roads import add_osm_source_arg
 
     add_osm_source_arg(p)
@@ -499,10 +504,17 @@ def main(argv=None) -> None:
     common = ["--state", args.state, "--district", args.district, "--after-date", choice.after.date,
               "--outdir", args.outdir, "--data-dir", args.data_dir, "--osm-source", args.osm_source]
     with_base = common + ["--base", f"{lat},{lon}"]
-    steps = (("[2/4] Roads", "roads_s", lambda: roads.main(common)),
-             ("[3/4] Access to places", "access_s", lambda: access.main(with_base)),
-             ("[4/4] Buildings", "settlements_s", lambda: settlements.main(with_base)))
-    for name, key, fn in steps:
+    steps = (("roads", "[2/4] Roads", "roads_s", lambda: roads.main(common)),
+             ("access", "[3/4] Access to places", "access_s", lambda: access.main(with_base)),
+             ("buildings", "[4/4] Buildings", "settlements_s", lambda: settlements.main(with_base)))
+    for step, name, key, fn in steps:
+        if STEP_NAMES.index(step) < STEP_NAMES.index(args.start_at):
+            if not (out_dir / STEP_OUTPUTS[step]).exists():
+                sys.exit(f"--start-at {args.start_at}: {out_dir / STEP_OUTPUTS[step]} is missing; "
+                         f"start at {step} instead.")
+            log(f"\n{name}: skipped (--start-at {args.start_at}; using the saved {STEP_OUTPUTS[step]})")
+            timings[key] = "skipped"
+            continue
         log(f"\n{name} ...")
         t = time.monotonic()
         if args.osm_source == "overpass":
