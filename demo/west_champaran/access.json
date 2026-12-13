@@ -1,0 +1,155 @@
+{
+  "tool": "floodroute.access",
+  "version": "0.1.0",
+  "created_utc": "2026-12-13T05:48:57+00:00",
+  "status": "radar estimate, not validated",
+  "inputs": {
+    "state": "Bihar",
+    "district": "Pashchimi Champaran",
+    "after_date": "2026-09-29",
+    "water_mask": "outputs/Pashchimi_Champaran_2026-09-29/water_after.tif",
+    "osm": {
+      "source": "geofabrik",
+      "zone": "eastern-zone+central-zone",
+      "extract_date": "2026-12-11",
+      "extract_timestamp_utc": "2026-12-11T21:21:20Z",
+      "extracts": [
+        {
+          "region": "eastern-zone",
+          "url": "https://download.geofabrik.de/asia/india/eastern-zone/eastern-zone-latest.osm.pbf",
+          "file": "data/osm/eastern-zone-latest.osm.pbf",
+          "timestamp_utc": "2026-12-11T21:21:20Z"
+        },
+        {
+          "region": "central-zone",
+          "url": "https://download.geofabrik.de/asia/india/central-zone/central-zone-latest.osm.pbf",
+          "file": "data/osm/central-zone-latest.osm.pbf",
+          "timestamp_utc": "2026-12-11T21:21:20Z"
+        }
+      ],
+      "area_not_in_any_extract_km2": 8.2,
+      "road_network_area": {
+        "limited_to": "India",
+        "boundary": "FAO GAUL 2025 (FAO/GAUL/2025/level1): the states with GAUL0_NAME = India, dissolved; the same dataset as the district outlines, so the district itself is never cut",
+        "why": "a route through another country is not practical for Indian rescue teams",
+        "clipped": true,
+        "removed_km2": 807.4
+      }
+    }
+  },
+  "settings": {
+    "osm_network": "OSMnx network_type='drive', simplified, undirected, all fragments kept",
+    "sample_spacing_m": 10,
+    "likely_blocked_min_water_run_m": 40.0,
+    "likely_blocked_consecutive_water_samples": 4,
+    "detour_factor": 1.5,
+    "max_place_to_road_m": 500.0,
+    "place_types": [
+      "village",
+      "hamlet",
+      "town"
+    ],
+    "nearby_roads_radius_m": 1000.0
+  },
+  "base": {
+    "lat": 26.8023,
+    "lon": 84.5074,
+    "source": "given with --base",
+    "node": "9282183446",
+    "snap_m": 11.4,
+    "touches_likely_blocked": false
+  },
+  "roads": {
+    "note": "lengths are the parts of edges inside the true district",
+    "all_roads_km": {
+      "likely_blocked": 316.8,
+      "unknown": 0.0,
+      "open": 9039.9,
+      "total": 9356.7
+    },
+    "main_roads_km": {
+      "likely_blocked": 7.2,
+      "unknown": 0.0,
+      "open": 513.8,
+      "total": 521.1
+    },
+    "main_road_classes": [
+      "trunk, trunk_link",
+      "primary, primary_link",
+      "secondary, secondary_link"
+    ],
+    "edges_touching_district": {
+      "likely_blocked": 436,
+      "unknown": 0,
+      "open": 46329
+    },
+    "analysis_area_km_incl_buffer": {
+      "likely_blocked": 366.5,
+      "unknown": 0.0,
+      "open": 11383.1,
+      "total": 11749.6
+    }
+  },
+  "places": {
+    "role": "secondary output: OSM place nodes are sparse (about 58 for ~1,000 villages); the building-based results are in settlements.geojson / settlements.json",
+    "total": 58,
+    "by_status": {
+      "cut_off": 6,
+      "long_detour": 3,
+      "reachable": 29,
+      "no_road_route": 0,
+      "skipped_far_from_road": 20
+    },
+    "route_uses_unknown_roads": 0,
+    "non_node_place_features_ignored": 0
+  },
+  "top_cut_off": [
+    {
+      "name": "(unnamed)",
+      "place": "village",
+      "osm_id": "node/8169547649",
+      "roads_within_1km": 44,
+      "normal_km": 73.62
+    },
+    {
+      "name": "(unnamed)",
+      "place": "village",
+      "osm_id": "node/8169547650",
+      "roads_within_1km": 42,
+      "normal_km": 72.35
+    },
+    {
+      "name": "(unnamed)",
+      "place": "village",
+      "osm_id": "node/8169547653",
+      "roads_within_1km": 36,
+      "normal_km": 71.69
+    },
+    {
+      "name": "(unnamed)",
+      "place": "village",
+      "osm_id": "node/8169547648",
+      "roads_within_1km": 35,
+      "normal_km": 74.66
+    },
+    {
+      "name": "(unnamed)",
+      "place": "hamlet",
+      "osm_id": "node/8169547647",
+      "roads_within_1km": 35,
+      "normal_km": 74.93
+    },
+    {
+      "name": "(unnamed)",
+      "place": "hamlet",
+      "osm_id": "node/8169547646",
+      "roads_within_1km": 10,
+      "normal_km": 76.0
+    }
+  ],
+  "files": [
+    "roads.geojson",
+    "places.geojson",
+    "access.json"
+  ]
+}

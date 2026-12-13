@@ -1,0 +1,22 @@
+{
+  "name": "West Champaran",
+  "district": "Pashchimi Champaran",
+  "state": "Bihar",
+  "event_date": "2026-09-28",
+  "before_date": "2026-09-17",
+  "after_date": "2026-09-29",
+  "pass": "DESCENDING",
+  "track": 19,
+  "base_name": "Bettiah, Bihar",
+  "default_place": "node/7119258776",
+  "bounds": [
+    83.8341,
+    26.5822,
+    84.7607,
+    27.5205
+  ],
+  "display_simplification_m": {
+    "water": 10,
+    "lines": 3
+  }
+}

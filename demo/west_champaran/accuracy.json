@@ -1,0 +1,10 @@
+{
+  "source": "eval/results.json (floodroute.evaluate on Sen1Floods11 hand-labelled chips)",
+  "rule": "single-date water, smoothed VH < -22 dB",
+  "test": {
+    "iou": 0.5878,
+    "precision": 0.7545,
+    "recall": 0.7268,
+    "f1": 0.7404
+  }
+}

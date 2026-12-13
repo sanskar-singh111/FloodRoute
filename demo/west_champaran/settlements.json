@@ -1,0 +1,552 @@
+{
+  "tool": "floodroute.settlements",
+  "version": "0.1.0",
+  "created_utc": "2026-12-13T09:04:26+00:00",
+  "status": "radar estimate, not validated",
+  "inputs": {
+    "state": "Bihar",
+    "district": "Pashchimi Champaran",
+    "after_date": "2026-09-29",
+    "water_mask": "outputs/Pashchimi_Champaran_2026-09-29/water_after.tif",
+    "building_grid": {
+      "asset": "GOOGLE/Research/open-buildings/v3/polygons",
+      "asset_updated": "2023-06-22T19:56:27.852143Z",
+      "licence": "CC BY 4.0 (Google Open Buildings)",
+      "min_confidence": 0.75,
+      "cell_m": 100,
+      "crs": "EPSG:32645",
+      "method": "centroid (longitude_latitude property) counted per cell with reduceToImage(sum) in Earth Engine",
+      "bands": [
+        "buildings (centroid in analysis area)",
+        "buildings_in_district (centroid in district)"
+      ],
+      "grid_sum_buildings": 1077560,
+      "grid_sum_buildings_in_district": 788102,
+      "direct_count_buildings_in_district": null,
+      "cross_check": "timed out",
+      "download_tiles": 3,
+      "created_utc": "2026-12-13T08:59:15+00:00"
+    },
+    "osm": {
+      "source": "geofabrik",
+      "zone": "eastern-zone+central-zone",
+      "extract_date": "2026-12-11",
+      "extract_timestamp_utc": "2026-12-11T21:21:20Z",
+      "extracts": [
+        {
+          "region": "eastern-zone",
+          "url": "https://download.geofabrik.de/asia/india/eastern-zone/eastern-zone-latest.osm.pbf",
+          "file": "data/osm/eastern-zone-latest.osm.pbf",
+          "timestamp_utc": "2026-12-11T21:21:20Z"
+        },
+        {
+          "region": "central-zone",
+          "url": "https://download.geofabrik.de/asia/india/central-zone/central-zone-latest.osm.pbf",
+          "file": "data/osm/central-zone-latest.osm.pbf",
+          "timestamp_utc": "2026-12-11T21:21:20Z"
+        }
+      ],
+      "area_not_in_any_extract_km2": 8.2,
+      "road_network_area": {
+        "limited_to": "India",
+        "boundary": "FAO GAUL 2025 (FAO/GAUL/2025/level1): the states with GAUL0_NAME = India, dissolved; the same dataset as the district outlines, so the district itself is never cut",
+        "why": "a route through another country is not practical for Indian rescue teams",
+        "clipped": true,
+        "removed_km2": 807.4
+      }
+    }
+  },
+  "settings": {
+    "cell_m": 100,
+    "cell_crs": "EPSG:32645",
+    "min_building_confidence": 0.75,
+    "max_cell_to_road_m": 500.0,
+    "attachment": "nearest point on the nearest road edge; routes via the edge's end nodes plus the distance along the edge; on likely_blocked edges only end nodes on the dry side of the water samples are used",
+    "detour_factor": 1.5,
+    "likely_blocked_min_water_run_m": 40.0,
+    "likely_blocked_consecutive_water_samples": 4,
+    "analysis_buffer_km": 5.0,
+    "statistics_area": "buildings whose centroid is inside the true district",
+    "status_order": [
+      "in_flood_water",
+      "on_blocked_road",
+      "cut_off",
+      "long_detour",
+      "uses_unknown_roads",
+      "reachable",
+      "no_road_route",
+      "no_road_within_500m"
+    ]
+  },
+  "base": {
+    "lat": 26.8023,
+    "lon": 84.5074,
+    "source": "given with --base",
+    "node": "9282183446",
+    "snap_m": 11.4
+  },
+  "buildings_in_district": {
+    "total": 788102,
+    "by_status": {
+      "in_flood_water": 3080,
+      "on_blocked_road": 230,
+      "cut_off": 9415,
+      "long_detour": 45512,
+      "uses_unknown_roads": 0,
+      "reachable": 674435,
+      "no_road_route": 2260,
+      "no_road_within_500m": 53170
+    },
+    "attachment": {
+      "buildings_attached_to_likely_blocked_edges": 5199,
+      "of_which_dry_side_one_end": 4615,
+      "of_which_between_two_water_runs": 354,
+      "of_which_in_the_water_cannot_tell": 230,
+      "previous_rule_no_road_within_500m": 104557,
+      "previous_rule_no_road_within_500m_but_road_within_500m": 51416
+    }
+  },
+  "cells_with_district_buildings": {
+    "total": 80496,
+    "by_status": {
+      "in_flood_water": 954,
+      "on_blocked_road": 75,
+      "cut_off": 1239,
+      "long_detour": 4989,
+      "uses_unknown_roads": 0,
+      "reachable": 67354,
+      "no_road_route": 352,
+      "no_road_within_500m": 5533
+    }
+  },
+  "analysis_area_incl_buffer": {
+    "buildings": 1077560,
+    "cells": 114903
+  },
+  "cut_off_clusters": {
+    "count": 114,
+    "top": [
+      {
+        "rank": 1,
+        "buildings_in_district": 1773,
+        "cells": 158,
+        "centre_lat": 27.09923,
+        "centre_lon": 83.96186,
+        "nearest_place": "(unnamed)",
+        "nearest_place_km": 5.25,
+        "normal_km_min": 79.72,
+        "island_road_nodes": 49,
+        "sealed_by_likely_blocked_roads": 2,
+        "blocked_roads": [
+          {
+            "description": "(no name) [unclassified], 1,076 m, 269 m under water, near 27.0828,83.9674",
+            "to_base_network": true
+          },
+          {
+            "description": "(no name) [unclassified], 691 m, 49 m under water, near 27.0905,83.9494",
+            "to_base_network": true
+          }
+        ]
+      },
+      {
+        "rank": 2,
+        "buildings_in_district": 917,
+        "cells": 145,
+        "centre_lat": 26.99001,
+        "centre_lon": 84.18641,
+        "nearest_place": "(unnamed)",
+        "nearest_place_km": 7.4,
+        "normal_km_min": 42.1,
+        "island_road_nodes": 129,
+        "sealed_by_likely_blocked_roads": 12,
+        "blocked_roads": [
+          {
+            "description": "(no name) [unclassified], 3,243 m, 928 m under water, near 26.9589,84.1909",
+            "to_base_network": false
+          },
+          {
+            "description": "Gautam Buddha Setu [secondary], 3,488 m, 340 m under water, near 26.9674,84.1654",
+            "to_base_network": true
+          },
+          {
+            "description": "(no name) [unclassified], 326 m, 207 m under water, near 26.9818,84.1958",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [residential], 712 m, 158 m under water, near 26.9824,84.1685",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [residential], 468 m, 149 m under water, near 27.0008,84.1894",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 1,257 m, 110 m under water, near 26.9707,84.1909",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 543 m, 99 m under water, near 27.0022,84.1805",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [residential], 137 m, 68 m under water, near 26.9803,84.1933",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [secondary], 1,224 m, 60 m under water, near 27.0140,84.1930",
+            "to_base_network": true
+          },
+          {
+            "description": "(no name) [residential], 146 m, 58 m under water, near 26.9803,84.1933",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 185 m, 39 m under water, near 26.9835,84.1941",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [residential], 112 m, 37 m under water, near 26.9922,84.1861",
+            "to_base_network": false
+          }
+        ]
+      },
+      {
+        "rank": 3,
+        "buildings_in_district": 783,
+        "cells": 74,
+        "centre_lat": 26.8753,
+        "centre_lon": 84.30351,
+        "nearest_place": "Jogapatti",
+        "nearest_place_km": 10.43,
+        "normal_km_min": 24.33,
+        "island_road_nodes": 38,
+        "sealed_by_likely_blocked_roads": 11,
+        "blocked_roads": [
+          {
+            "description": "(no name) [residential], 798 m, 409 m under water, near 26.8751,84.2941",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [residential], 688 m, 229 m under water, near 26.8637,84.3116",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [residential], 471 m, 157 m under water, near 26.8856,84.2944",
+            "to_base_network": true
+          },
+          {
+            "description": "(no name) [residential], 1,060 m, 129 m under water, near 26.8822,84.2939",
+            "to_base_network": true
+          },
+          {
+            "description": "(no name) [unclassified], 725 m, 79 m under water, near 26.8845,84.3038",
+            "to_base_network": true
+          },
+          {
+            "description": "(no name) [residential], 300 m, 77 m under water, near 26.8865,84.2970",
+            "to_base_network": true
+          },
+          {
+            "description": "(no name) [unclassified], 509 m, 70 m under water, near 26.8775,84.2938",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 468 m, 60 m under water, near 26.8802,84.3116",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 394 m, 59 m under water, near 26.8834,84.3070",
+            "to_base_network": true
+          },
+          {
+            "description": "(no name) [unclassified], 482 m, 59 m under water, near 26.8754,84.3061",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [residential], 313 m, 59 m under water, near 26.8843,84.2949",
+            "to_base_network": false
+          }
+        ]
+      },
+      {
+        "rank": 4,
+        "buildings_in_district": 764,
+        "cells": 48,
+        "centre_lat": 26.87289,
+        "centre_lon": 84.31243,
+        "nearest_place": "Jogapatti",
+        "nearest_place_km": 9.53,
+        "normal_km_min": 23.71,
+        "island_road_nodes": 82,
+        "sealed_by_likely_blocked_roads": 6,
+        "blocked_roads": [
+          {
+            "description": "(no name) [residential], 1,037 m, 588 m under water, near 26.8654,84.3148",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 337 m, 149 m under water, near 26.8726,84.3185",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 372 m, 147 m under water, near 26.8800,84.3167",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 737 m, 80 m under water, near 26.8765,84.3180",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 468 m, 60 m under water, near 26.8802,84.3116",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 482 m, 59 m under water, near 26.8754,84.3061",
+            "to_base_network": false
+          }
+        ]
+      },
+      {
+        "rank": 5,
+        "buildings_in_district": 603,
+        "cells": 78,
+        "centre_lat": 27.03583,
+        "centre_lon": 84.10749,
+        "nearest_place": "(unnamed)",
+        "nearest_place_km": 0.07,
+        "normal_km_min": 71.64,
+        "island_road_nodes": 49,
+        "sealed_by_likely_blocked_roads": 5,
+        "blocked_roads": [
+          {
+            "description": "(no name) [residential], 970 m, 370 m under water, near 27.0266,84.1199",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 2,016 m, 249 m under water, near 27.0528,84.1029",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 1,761 m, 80 m under water, near 27.0215,84.1091",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [tertiary], 2,124 m, 70 m under water, near 27.0563,84.0939",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [tertiary], 685 m, 60 m under water, near 27.0441,84.0927",
+            "to_base_network": false
+          }
+        ]
+      },
+      {
+        "rank": 6,
+        "buildings_in_district": 576,
+        "cells": 50,
+        "centre_lat": 26.83418,
+        "centre_lon": 84.35307,
+        "nearest_place": "(unnamed)",
+        "nearest_place_km": 4.24,
+        "normal_km_min": 17.5,
+        "island_road_nodes": 21,
+        "sealed_by_likely_blocked_roads": 7,
+        "blocked_roads": [
+          {
+            "description": "(no name) [residential], 1,931 m, 1,264 m under water, near 26.8327,84.3649",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 1,432 m, 1,094 m under water, near 26.8262,84.3597",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 753 m, 763 m under water, near 26.8368,84.3446",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 1,806 m, 718 m under water, near 26.8443,84.3530",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 1,880 m, 590 m under water, near 26.8428,84.3575",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 484 m, 119 m under water, near 26.8385,84.3450",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [residential], 391 m, 108 m under water, near 26.8308,84.3527",
+            "to_base_network": false
+          }
+        ]
+      },
+      {
+        "rank": 7,
+        "buildings_in_district": 442,
+        "cells": 47,
+        "centre_lat": 26.87147,
+        "centre_lon": 84.32405,
+        "nearest_place": "Jogapatti",
+        "nearest_place_km": 8.37,
+        "normal_km_min": 22.32,
+        "island_road_nodes": 37,
+        "sealed_by_likely_blocked_roads": 3,
+        "blocked_roads": [
+          {
+            "description": "(no name) [residential], 1,487 m, 369 m under water, near 26.8779,84.3278",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 755 m, 278 m under water, near 26.8643,84.3294",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 337 m, 149 m under water, near 26.8726,84.3185",
+            "to_base_network": false
+          }
+        ]
+      },
+      {
+        "rank": 8,
+        "buildings_in_district": 315,
+        "cells": 78,
+        "centre_lat": 27.34599,
+        "centre_lon": 83.86981,
+        "nearest_place": "Jharharwa",
+        "nearest_place_km": 7.27,
+        "normal_km_min": 95.52,
+        "island_road_nodes": 37,
+        "sealed_by_likely_blocked_roads": 2,
+        "blocked_roads": [
+          {
+            "description": "(no name) [unclassified], 1,854 m, 120 m under water, near 27.3515,83.8802",
+            "to_base_network": true
+          },
+          {
+            "description": "(no name) [unclassified], 474 m, 89 m under water, near 27.3398,83.8590",
+            "to_base_network": false
+          }
+        ]
+      },
+      {
+        "rank": 9,
+        "buildings_in_district": 298,
+        "cells": 43,
+        "centre_lat": 26.93258,
+        "centre_lon": 84.25892,
+        "nearest_place": "Lauria Nandangarh",
+        "nearest_place_km": 15.9,
+        "normal_km_min": 30.42,
+        "island_road_nodes": 33,
+        "sealed_by_likely_blocked_roads": 7,
+        "blocked_roads": [
+          {
+            "description": "(no name) [unclassified], 3,953 m, 1,318 m under water, near 26.9307,84.2399",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [residential], 1,215 m, 149 m under water, near 26.9404,84.2610",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [residential], 554 m, 148 m under water, near 26.9328,84.2549",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [residential], 2,894 m, 100 m under water, near 26.9499,84.2568",
+            "to_base_network": true
+          },
+          {
+            "description": "(no name) [unclassified], 1,367 m, 60 m under water, near 26.9244,84.2579",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 973 m, 60 m under water, near 26.9347,84.2633",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 708 m, 50 m under water, near 26.9282,84.2664",
+            "to_base_network": false
+          }
+        ]
+      },
+      {
+        "rank": 10,
+        "buildings_in_district": 187,
+        "cells": 37,
+        "centre_lat": 26.97085,
+        "centre_lon": 84.2226,
+        "nearest_place": "(unnamed)",
+        "nearest_place_km": 11.57,
+        "normal_km_min": 34.6,
+        "island_road_nodes": 21,
+        "sealed_by_likely_blocked_roads": 6,
+        "blocked_roads": [
+          {
+            "description": "(no name) [unclassified], 965 m, 288 m under water, near 26.9595,84.2367",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 455 m, 89 m under water, near 26.9721,84.2169",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 225 m, 88 m under water, near 26.9754,84.2186",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 1,068 m, 80 m under water, near 26.9672,84.2320",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 631 m, 69 m under water, near 26.9637,84.2165",
+            "to_base_network": false
+          },
+          {
+            "description": "(no name) [unclassified], 611 m, 59 m under water, near 26.9764,84.2264",
+            "to_base_network": false
+          }
+        ]
+      }
+    ]
+  },
+  "largest_cut_off_cluster": {
+    "rank": 1,
+    "buildings_in_district": 1773,
+    "cells": 158,
+    "centre_lat": 27.09923,
+    "centre_lon": 83.96186,
+    "nearest_place": "(unnamed)",
+    "nearest_place_km": 5.25,
+    "normal_km_min": 79.72,
+    "island_road_nodes": 49,
+    "sealed_by_likely_blocked_roads": 2,
+    "blocked_roads": [
+      {
+        "description": "(no name) [unclassified], 1,076 m, 269 m under water, near 27.0828,83.9674",
+        "to_base_network": true
+      },
+      {
+        "description": "(no name) [unclassified], 691 m, 49 m under water, near 27.0905,83.9494",
+        "to_base_network": true
+      }
+    ],
+    "example_cell": {
+      "lat": 27.10693,
+      "lon": 83.94953,
+      "buildings": 58
+    },
+    "blocked_on_normal_route": [
+      "(no name) [residential], 528 m, 319 m under water, near 27.0184,84.1985",
+      "(no name) [secondary], 1,224 m, 60 m under water, near 27.0140,84.1930",
+      "Gautam Buddha Setu [secondary], 3,488 m, 340 m under water, near 26.9674,84.1654",
+      "(no name) [unclassified], 1,076 m, 269 m under water, near 27.0828,83.9674"
+    ]
+  },
+  "files": [
+    "settlements.geojson",
+    "settlements.json"
+  ]
+}
