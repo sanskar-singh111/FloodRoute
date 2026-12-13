@@ -43,6 +43,8 @@ MODIS_JPG = "data/modis/floodingindianepal_amo_20260929_lrg.jpg"
 MODIS_EXTENT = (82.786520, 85.718350, 26.126331, 28.015162)  # west, east, south, north (fitted, see above)
 CREDIT = ("Left: NASA Earth Observatory images by Lauren Dauphin, using MODIS data from NASA EOSDIS LANCE and "
           "GIBS/Worldview (placed by matching the India-Nepal border drawn on it).\n"
+          "Right panel: permanent river channel removed (JRC Global Surface Water), so the normal riverbed appears "
+          "blank; NASA's image shows all water.\n"
           "Right: contains modified Copernicus Sentinel data 2026; radar estimate, not validated on the ground.")
 
 
