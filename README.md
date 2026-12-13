@@ -135,7 +135,7 @@ The road network leaves out 807 km² of the 5 km buffer that lies in Nepal. The 
 
 <sub>Left: NASA Earth Observatory images by Lauren Dauphin, using MODIS data from NASA EOSDIS LANCE and GIBS/Worldview. Right panel: permanent river channel removed (JRC Global Surface Water), so the normal riverbed appears blank; NASA's image shows all water.</sub>
 
-These numbers are a radar estimate, not validated. The figures are made with `scripts/make_breach_figure.py` and `scripts/make_modis_figure.py`. The second needs NASA's image in `data/modis/`; its docstring has the link.
+These numbers are a radar estimate, not validated. The breach-point table comes from `scripts/breach_check.py` (it needs both run folders; the 8 Oct one is a flood-only run with the 8 Oct and 14 Sep passes). The figures are made with `scripts/make_breach_figure.py` and `scripts/make_modis_figure.py`. The second needs NASA's image in `data/modis/`; its docstring has the link.
 
 ## Run the pipeline
 
