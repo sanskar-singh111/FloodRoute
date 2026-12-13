@@ -49,6 +49,9 @@ WATER_TOL = 0.0001  # degrees, about 10 m (half a 20 m mask pixel)
 LINE_TOL = 0.00003  # degrees, about 3 m
 DISTRICT_TOL = 0.0002
 MAX_MB = 25.0
+# A large district may not fit MAX_MB at the tolerances above: its display copies are then simplified
+# by these factors in turn (the numbers in the app come from the JSON files, not from these shapes).
+DISPLAY_SCALES = (1, 1.5, 2, 3)
 
 
 ROAD_ORDER = {"open": 0, "unknown": 1, "likely_blocked": 2}
@@ -77,6 +80,19 @@ def simplified(gdf: gpd.GeoDataFrame, tol: float) -> gpd.GeoDataFrame:
     out = gdf.copy()
     out["geometry"] = out.geometry.simplify(tol, preserve_topology=True)
     return out[~out.geometry.is_empty]
+
+
+def merge_routes(routes: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """One feature per continuous piece of each route (osm_id, route), instead of one per road edge:
+    the same lines, without per-edge properties the app does not read."""
+    import shapely
+
+    rows = []
+    for (pid, route), g in routes.groupby(["osm_id", "route"], sort=False):
+        merged = shapely.line_merge(shapely.MultiLineString(list(g.geometry.explode(index_parts=False))))
+        for line in getattr(merged, "geoms", [merged]):
+            rows.append({"osm_id": pid, "route": route, "geometry": line})
+    return gpd.GeoDataFrame(rows, geometry="geometry", crs=routes.crs)
 
 
 def build_routes(args, base_node: str, places: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
@@ -115,19 +131,24 @@ def base_name(src: Path, access: dict) -> str:
 
 
 def pick_default_place(places: gpd.GeoDataFrame, sett: dict, name: str | None) -> str | None:
-    """osm_id of the place the route picker opens on: the one named, else the cut-off place
-    nearest the largest cut-off cluster, else none."""
+    """osm_id of the place the route picker opens on: the one named, else the place nearest the largest
+    cut-off cluster among, in turn, named cut-off places, named long-detour places, any cut-off place."""
     if name:
         hits = places[places["name"] == name]
         if hits.empty:
             sys.exit(f"--default-place {name!r} is not an OSM place in this district")
         return str(hits.iloc[0]["osm_id"])
     top = sett.get("largest_cut_off_cluster")
-    cut = places[places["status"] == "cut_off"]
-    if not top or cut.empty:
+    if not top:
         return None
-    d = (cut.geometry.x - top["centre_lon"]) ** 2 + (cut.geometry.y - top["centre_lat"]) ** 2
-    return str(cut.loc[d.idxmin(), "osm_id"])
+    named = ~places["name"].fillna("").str.strip().isin(["", "(unnamed)"])
+    for pick in (named & (places["status"] == "cut_off"), named & (places["status"] == "long_detour"),
+                 places["status"] == "cut_off"):
+        cand = places[pick]
+        if not cand.empty:
+            d = (cand.geometry.x - top["centre_lon"]) ** 2 + (cand.geometry.y - top["centre_lat"]) ** 2
+            return str(cand.loc[d.idxmin(), "osm_id"])
+    return None
 
 
 def accuracy_record(district: str) -> dict:
@@ -174,21 +195,22 @@ def main(argv=None) -> None:
     district = gpd.read_file(Path(args.data_dir) / f"{slug(args.district)}_{slug(args.state)}_gaul2025.geojson")
     write_geojson(simplified(district[["geometry"]], DISTRICT_TOL), dst / "district.geojson")
 
+    water = {}
     for name, out, label in (("water_after", "water", "Surface water"), ("new_water", "new_water", "New water")):
         g = gpd.read_file(src / f"{name}.geojson")
         g["area_ha"] = g["area_ha"].round(1)
         g["tip"] = [f"{label}, {a:,.1f} ha" for a in g["area_ha"]]
-        write_geojson(simplified(g, WATER_TOL), dst / f"{out}.geojson")
+        water[out] = g
 
     roads = gpd.read_file(src / "roads.geojson")
-    roads = roads[["name", "highway", "status", "length_m", "water_run_m", "length_in_district_m", "geometry"]].copy()
-    for c in ("length_m", "water_run_m", "length_in_district_m"):
+    roads = roads[["name", "highway", "status", "length_m", "water_run_m", "geometry"]].copy()
+    for c in ("length_m", "water_run_m"):
         roads[c] = roads[c].round(0).astype(int)
     roads["name"] = roads["name"].fillna("")
     roads["tip"] = [road_tip(r) for r in roads.itertuples()]
+    roads = roads[["status", "tip", "geometry"]]  # all the app reads; the rest is in the tip
     # open roads first, so blocked and unknown roads are drawn on top
     roads = roads.iloc[roads["status"].map(ROAD_ORDER).argsort(kind="stable")]
-    write_geojson(simplified(roads, LINE_TOL), dst / "roads.geojson")
 
     cells = gpd.read_file(src / "settlements.geojson")
     table = pd.DataFrame({
@@ -210,7 +232,18 @@ def main(argv=None) -> None:
 
     base_node = json.loads((src / "access.json").read_text())["base"]["node"]
     routes = build_routes(args, base_node, places)
-    write_geojson(simplified(routes, LINE_TOL), dst / "routes.geojson")
+    routes = merge_routes(routes)
+
+    for scale in DISPLAY_SCALES:
+        for out, g in water.items():
+            write_geojson(simplified(g, WATER_TOL * scale), dst / f"{out}.geojson")
+        write_geojson(simplified(roads, LINE_TOL * scale), dst / "roads.geojson")
+        write_geojson(simplified(routes, LINE_TOL * scale), dst / "routes.geojson")
+        total = sum(f.stat().st_size for f in dst.iterdir() if f.name != "demo.json")
+        if total / 1e6 <= MAX_MB - 0.1:
+            break
+        if scale != DISPLAY_SCALES[-1]:
+            print(f"{total / 1e6:.1f} MB at {scale:g}x the display tolerances; simplifying more")
 
     run = json.loads((src / "run.json").read_text())
     access = json.loads((src / "access.json").read_text())
@@ -229,6 +262,7 @@ def main(argv=None) -> None:
         "base_name": args.base_name or base_name(src, access),
         "default_place": pick_default_place(places, sett, args.default_place),
         "bounds": [round(float(v), 4) for v in (west, south, east, north)],
+        "display_simplification_m": {"water": round(WATER_TOL * scale * 1e5), "lines": round(LINE_TOL * scale * 1e5)},
     }, indent=2, ensure_ascii=False) + "\n")
 
     total = 0

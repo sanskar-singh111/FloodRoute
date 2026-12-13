@@ -237,6 +237,8 @@ if cell_statuses:
     for s in cell_statuses:
         label, colour, _ = CELL_STATUSES[s]
         d = cells[cells["status"] == s]
+        if d.empty:  # e.g. no cell whose dry route uses roads with no radar data
+            continue
         many = s in ("reachable", "no_road_within_500m", "no_road_route")
         if many:  # positions only: keeps the page light
             data = d[["lon", "lat"]]
