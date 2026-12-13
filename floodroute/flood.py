@@ -11,7 +11,6 @@ import argparse
 import json
 import os
 import re
-import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -131,7 +130,7 @@ def run(args) -> dict:
         district_ee = earth.find_district(args.state, args.district)
     except earth.DistrictNotFound as e:
         sys.exit(str(e))
-    district_geojson = district_ee.getInfo()
+    district_geojson = earth.get_info(district_ee, f"fetching the {args.district} boundary")
     district = shape(district_geojson)
     area.save_district(area.DATA_DIR / f"{slug(args.district)}_{slug(args.state)}_gaul2025.geojson",
                        district_geojson, args.state, args.district, earth.GAUL_LEVEL2)
@@ -165,13 +164,14 @@ def run(args) -> dict:
 
     out_dir = Path(args.outdir) / f"{slug(args.district)}_{sel.after_dates[0]}"
     out_dir.mkdir(parents=True, exist_ok=True)
-    tile_dir = out_dir / "_tiles"
-    if tile_dir.exists():
-        shutil.rmtree(tile_dir)
+    tile_dir = out_dir / "tiles" / "masks"  # kept until the masks are merged, so a rerun resumes
+    key = json.dumps({"before": sorted(x.image_id for x in sel.before_scenes),
+                      "after": sorted(x.image_id for x in sel.after_scenes),
+                      "buffer_km": args.buffer_km, "version": __version__})
     log(f"Downloading masks ({grid.width}x{grid.height} px at {OUTPUT_SCALE_M} m) ...")
-    tiles = raster.download_tiles(image, grid, tile_dir, log=log)
+    tiles = raster.download_tiles(image, grid, tile_dir, log=log, key=key)
     bands = raster.merge_tiles(tiles, grid)
-    shutil.rmtree(tile_dir)
+    raster.remove_tiles(tile_dir)
     nodata_px = bands == raster.NODATA
     if not np.array_equal(nodata_px[0], nodata_px[1]):
         raise RuntimeError("No-data pixels differ between water_after and new_water")

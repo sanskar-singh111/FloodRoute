@@ -63,7 +63,7 @@ def fetch_radar(run: dict, analysis, path: Path) -> None:
     from dotenv import load_dotenv
 
     from floodroute.area import to_geojson_geometry
-    from floodroute.raster import download_tiles, merge_tiles
+    from floodroute.raster import download_tiles, merge_tiles, remove_tiles
 
     load_dotenv(ROOT / ".env")
     ee.Initialize(project=os.environ["EE_PROJECT"])
@@ -71,11 +71,10 @@ def fetch_radar(run: dict, analysis, path: Path) -> None:
     aoi = ee.Geometry(to_geojson_geometry(analysis))
     img = ee.ImageCollection([ee.Image(i) for i in ids]).mosaic().select("VH").clip(aoi).toFloat().unmask(0)
     grid = coarse_grid(run)
-    tiles = download_tiles(img, grid, path.parent / "_vh_tiles", log=lambda m: print(m, file=sys.stderr))
+    tile_dir = path.parent / "tiles" / "vh"
+    tiles = download_tiles(img, grid, tile_dir, log=lambda m: print(m, file=sys.stderr), key=json.dumps(ids))
     arr = merge_tiles(tiles, grid)[0]
-    for t in tiles:
-        t.unlink()
-    (path.parent / "_vh_tiles").rmdir()
+    remove_tiles(tile_dir)
     with rasterio.open(path, "w", driver="GTiff", width=grid.width, height=grid.height, count=1,
                        dtype="float32", crs=grid.crs, transform=grid.transform, compress="deflate",
                        nodata=0) as dst:

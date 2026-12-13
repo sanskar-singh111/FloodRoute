@@ -115,7 +115,7 @@ def connect(state: str, district: str):
         district_ee = earth.find_district(state, district)
     except earth.DistrictNotFound as e:
         sys.exit(str(e))
-    geojson = district_ee.getInfo()
+    geojson = earth.get_info(district_ee, f"fetching the {district} boundary")
     area.save_district(area.DATA_DIR / f"{area.slug(district)}_{area.slug(state)}_gaul2025.geojson",
                        geojson, state, district, earth.GAUL_LEVEL2)
     return shape(geojson), district_ee
@@ -133,7 +133,7 @@ def fetch_scene_features(district_ee, window: Window) -> dict:
         image = ee.Image(image)
         return ee.Feature(image.geometry(), {k: image.get(v) for k, v in FEATURE_PROPS.items()})
 
-    return ee.FeatureCollection(images.map(to_feature)).getInfo()
+    return earth.get_info(ee.FeatureCollection(images.map(to_feature)), "listing Sentinel-1 passes")
 
 
 def list_passes(district_poly, district_ee, window: Window, fetch=None) -> list[Pass]:

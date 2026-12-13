@@ -81,7 +81,12 @@ def _looks_too_large(message: str) -> bool:
     return any(h in m for h in TOO_LARGE_HINTS)
 
 
+DOWNLOAD_TIMEOUT_S = (60, 300)  # connect, read: a tile that sends nothing for 5 min is split
+
+
 def _fetch_tile(image: ee.Image, grid: Grid, col: int, row: int, w: int, h: int, path: Path):
+    from .earth import call_with_limit
+
     params = {
         "format": "GEO_TIFF",
         "crs": grid.crs,
@@ -89,12 +94,15 @@ def _fetch_tile(image: ee.Image, grid: Grid, col: int, row: int, w: int, h: int,
         "dimensions": [w, h],
     }
     try:
-        url = image.getDownloadURL(params)
+        url = call_with_limit(lambda: image.getDownloadURL(params), f"download URL for a {w}x{h} px tile")
     except ee.EEException as e:
         if _looks_too_large(str(e)):
             raise TooLarge(str(e)) from e
         raise
-    resp = requests.get(url, timeout=900)
+    try:
+        resp = requests.get(url, timeout=DOWNLOAD_TIMEOUT_S)
+    except requests.exceptions.Timeout as e:
+        raise TooLarge(f"download timed out ({e})") from e
     if resp.status_code != 200:
         text = resp.text[:500]
         if _looks_too_large(text):
@@ -102,32 +110,106 @@ def _fetch_tile(image: ee.Image, grid: Grid, col: int, row: int, w: int, h: int,
         raise RuntimeError(f"Download failed (HTTP {resp.status_code}): {text}")
     if resp.content[:4] not in (b"II*\x00", b"MM\x00*"):
         raise RuntimeError(f"Download did not return a GeoTIFF: {resp.content[:200]!r}")
-    path.write_bytes(resp.content)
+    part = path.with_name(path.name + ".part")  # a tile is only trusted once fully written
+    part.write_bytes(resp.content)
+    part.replace(path)
 
 
-def download_tiles(image: ee.Image, grid: Grid, tile_dir: Path, log=print) -> list[Path]:
-    """Download the grid in one request, splitting into halves whenever a request is too large."""
+def _halves(col: int, row: int, w: int, h: int) -> list[tuple[int, int, int, int]]:
+    if w >= h:
+        half = w // 2
+        return [(col, row, half, h), (col + half, row, w - half, h)]
+    half = h // 2
+    return [(col, row, w, half), (col, row + half, w, h - half)]
+
+
+def _tile_name(col: int, row: int, w: int, h: int) -> str:
+    return f"tile_r{row}_c{col}_{w}x{h}.tif"
+
+
+def _cached_rects(tile_dir: Path) -> set[tuple[int, int, int, int]]:
+    out = set()
+    for f in tile_dir.glob("tile_r*_c*_*x*.tif"):
+        r, c, wh = f.stem[len("tile_r"):].split("_")
+        w, h = wh.split("x")
+        out.add((int(c[1:]), int(r), int(w), int(h)))
+    return out
+
+
+def _prepare_cache(tile_dir: Path, grid: Grid, key: str, log) -> dict:
+    """Keep cached tiles only if they were downloaded for the same grid and image (key). Returns the
+    manifest: {"grid", "key", "too_large": [[col, row, w, h], ...]} (tiles Earth Engine refused)."""
+    import json
+    import shutil
+
+    want = {"grid": [grid.x0, grid.y0, grid.res, grid.width, grid.height, grid.crs], "key": key}
+    manifest = tile_dir / "tiles.json"
+    have = json.loads(manifest.read_text()) if manifest.exists() else None
+    if tile_dir.exists() and (have is None or {k: have.get(k) for k in want} != want):
+        log(f"  cached tiles in {tile_dir} are for another grid or image; starting again")
+        shutil.rmtree(tile_dir)
+        have = None
     tile_dir.mkdir(parents=True, exist_ok=True)
+    state = {**want, "too_large": (have or {}).get("too_large", [])}
+    manifest.write_text(json.dumps(state) + "\n")
+    return state
+
+
+def _save_manifest(tile_dir: Path, state: dict) -> None:
+    import json
+
+    (tile_dir / "tiles.json").write_text(json.dumps(state) + "\n")
+
+
+def download_tiles(image: ee.Image, grid: Grid, tile_dir: Path, log=print, key: str = "",
+                   fetch=None) -> list[Path]:
+    """Download the grid in one request, splitting into halves whenever a request is too large.
+
+    Each tile is saved in tile_dir as it arrives, and each refusal ("too large") is noted in
+    tile_dir/tiles.json, so an interrupted download resumes: a rerun with the same grid and key reuses
+    the saved tiles, splits straight away where an earlier run had split, and fetches only what is missing. `key` names the image (e.g. the image ids
+    and settings); tiles saved for another grid or key are deleted. fetch: for tests."""
+    fetch = fetch or _fetch_tile
+    state = _prepare_cache(tile_dir, grid, key, log)
+    too_large = {tuple(r) for r in state["too_large"]}
+    cached = _cached_rects(tile_dir)
+    if cached:
+        log(f"  {len(cached)} tile(s) already downloaded in {tile_dir}")
     pending = [(0, 0, grid.width, grid.height)]
     done: list[Path] = []
     while pending:
         col, row, w, h = pending.pop(0)
-        path = tile_dir / f"tile_r{row}_c{col}.tif"
+        path = tile_dir / _tile_name(col, row, w, h)
+        if (col, row, w, h) in cached:
+            done.append(path)
+            continue
+        inside = any(c >= col and r >= row and c + cw <= col + w and r + ch <= row + h
+                     for c, r, cw, ch in cached)
+        if (col, row, w, h) in too_large or inside:  # an earlier run split this tile: same split
+            pending += _halves(col, row, w, h)
+            continue
         try:
             log(f"  downloading {w}x{h} px at row {row}, col {col} ...")
-            _fetch_tile(image, grid, col, row, w, h, path)
+            fetch(image, grid, col, row, w, h, path)
             done.append(path)
         except TooLarge as e:
             if max(w, h) < 2 * MIN_TILE_PX:
                 raise RuntimeError(f"Tile {w}x{h} still too large for Earth Engine: {e}") from e
             log(f"  too large ({str(e)[:120]}), splitting")
-            if w >= h:
-                half = w // 2
-                pending += [(col, row, half, h), (col + half, row, w - half, h)]
-            else:
-                half = h // 2
-                pending += [(col, row, w, half), (col, row + half, w, h - half)]
+            state["too_large"].append([col, row, w, h])
+            _save_manifest(tile_dir, state)
+            pending += _halves(col, row, w, h)
     return done
+
+
+def remove_tiles(tile_dir: Path) -> None:
+    """Delete a finished tile cache, and its parent 'tiles' folder if that is now empty."""
+    import shutil
+
+    shutil.rmtree(tile_dir, ignore_errors=True)
+    parent = tile_dir.parent
+    if parent.name == "tiles" and parent.exists() and not any(parent.iterdir()):
+        parent.rmdir()
 
 
 def merge_tiles(paths: list[Path], grid: Grid) -> np.ndarray:

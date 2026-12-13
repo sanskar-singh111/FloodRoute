@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import shutil
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -304,49 +303,60 @@ def building_grid_path(state: str, district: str, buffer_km: float, data_dir: Pa
     return data_dir / f"{slug(district)}_{slug(state)}_buildings_{CELL_M}m_conf{MIN_CONFIDENCE:g}_buf{buffer_km:g}km.tif"
 
 
+CROSS_CHECK_PENDING = "not run yet"
+
+
 def load_building_grid(state: str, district_name: str, district, analysis, buffer_km: float,
-                       data_dir: Path) -> tuple[np.ndarray, rasterio.Affine, str, dict]:
+                       data_dir: Path, tile_dir: Path | None = None) -> tuple[np.ndarray, rasterio.Affine, str, dict]:
     """(counts[2, h, w], transform, crs, meta). Band 1: buildings in the analysis area;
-    band 2: buildings whose centroid is in the district. Downloaded once, then cached."""
+    band 2: buildings whose centroid is in the district. Downloaded once, then cached.
+
+    tile_dir: where download tiles are kept while the grid downloads, so an interrupted download
+    resumes (default: data/_building_tiles). The grid is saved before the direct cross-check count,
+    and a cross-check that never ran (run stopped during it) is tried again on the next load."""
     path = building_grid_path(state, district_name, buffer_km, data_dir)
     meta_path = path.with_suffix(".json")
     if not path.exists():
-        download_building_grid(path, meta_path, district, analysis)
+        download_building_grid(path, meta_path, district, analysis, tile_dir or data_dir / "_building_tiles")
+    if json.loads(meta_path.read_text()).get("cross_check") == CROSS_CHECK_PENDING:
+        run_cross_check(meta_path, district, analysis)
     with rasterio.open(path) as src:
         return src.read(), src.transform, str(src.crs), json.loads(meta_path.read_text())
 
 
-def download_building_grid(path: Path, meta_path: Path, district, analysis) -> None:
+def _ee_areas(district, analysis):
     import ee
     from shapely.geometry import mapping
+
+    to_ee = lambda g: ee.Geometry(json.loads(json.dumps(mapping(g))), None, False)  # noqa: E731
+    return to_ee(analysis), to_ee(district)
+
+
+def download_building_grid(path: Path, meta_path: Path, district, analysis, tile_dir: Path) -> None:
+    import hashlib
+
+    import ee
 
     from . import earth, raster
     from .flood import init_earth_engine, load_project
 
     init_earth_engine(load_project())
-    info = ee.data.getAsset(earth.OPEN_BUILDINGS)  # raises if the asset is missing
-    to_ee = lambda g: ee.Geometry(json.loads(json.dumps(mapping(g))), None, False)  # noqa: E731
-    area_ee, district_ee = to_ee(analysis), to_ee(district)
+    info = earth.call_with_limit(lambda: ee.data.getAsset(earth.OPEN_BUILDINGS),  # raises if the asset is missing
+                                 "looking up the Open Buildings asset")
+    area_ee, district_ee = _ee_areas(district, analysis)
     crs = str(utm_crs(district))
     bounds = tuple(gpd.GeoSeries([analysis], crs="EPSG:4326").to_crs(crs).total_bounds)
     grid = raster.make_grid_projected(bounds, CELL_M, crs)
     image = earth.building_count_image(area_ee, district_ee, MIN_CONFIDENCE)
-    tile_dir = path.parent / "_building_tiles"
-    if tile_dir.exists():
-        shutil.rmtree(tile_dir)
+    key = json.dumps({"asset": earth.OPEN_BUILDINGS, "updated": info.get("updateTime"), "conf": MIN_CONFIDENCE,
+                      "district": hashlib.sha1(district.wkb).hexdigest(),
+                      "analysis": hashlib.sha1(analysis.wkb).hexdigest()})
     log(f"Counting Open Buildings v3 (confidence >= {MIN_CONFIDENCE}) on a {CELL_M} m grid in Earth Engine "
         f"({grid.width}x{grid.height} cells, {crs}) ...")
-    tiles = raster.download_tiles(image, grid, tile_dir, log=log)
+    tiles = raster.download_tiles(image, grid, tile_dir, log=log, key=key)
     counts = raster.merge_tiles(tiles, grid)
-    shutil.rmtree(tile_dir)
 
-    log("  cross-check: counting buildings in the district directly in Earth Engine ...")
-    try:
-        direct = int(earth.building_centroids(area_ee, MIN_CONFIDENCE).filterBounds(district_ee).size().getInfo())
-    except Exception as e:  # a time-out here must not lose the downloaded grid
-        direct = None
-        log(f"  (direct count failed: {str(e)[:150]})")
-
+    # Save the grid first: the cross-check below must never cost the download
     path.parent.mkdir(parents=True, exist_ok=True)
     with rasterio.open(path, "w", driver="GTiff", width=grid.width, height=grid.height, count=2,
                        dtype="uint16", crs=crs, transform=grid.transform, compress="deflate") as dst:
@@ -364,10 +374,44 @@ def download_building_grid(path: Path, meta_path: Path, district, analysis) -> N
         "bands": ["buildings (centroid in analysis area)", "buildings_in_district (centroid in district)"],
         "grid_sum_buildings": int(counts[0].sum()),
         "grid_sum_buildings_in_district": int(counts[1].sum()),
-        "direct_count_buildings_in_district": direct,
+        "direct_count_buildings_in_district": None,
+        "cross_check": CROSS_CHECK_PENDING,
         "download_tiles": len(tiles),
         "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }, indent=2) + "\n")
+    raster.remove_tiles(tile_dir)
+    run_cross_check(meta_path, district, analysis)
+
+
+def direct_count(query, limit_s: float | None = None) -> tuple[int | None, str]:
+    """(count, status) for the cross-check: status 'ok', 'timed out' or 'failed: <reason>'."""
+    from . import earth
+
+    try:
+        return int(earth.call_with_limit(query, "direct building count", limit_s)), "ok"
+    except earth.RequestTimeout:
+        return None, "timed out"
+    except Exception as e:  # noqa: BLE001 - any failure here only loses the cross-check
+        return None, f"failed: {str(e)[:150]}"
+
+
+def run_cross_check(meta_path: Path, district, analysis) -> None:
+    """Count the district's buildings directly in Earth Engine (one request, time-limited) and record
+    the result in the grid's metadata, which settlements.json copies."""
+    from . import earth
+    from .flood import init_earth_engine, load_project
+
+    init_earth_engine(load_project())
+    area_ee, district_ee = _ee_areas(district, analysis)
+    query = earth.building_centroids(area_ee, MIN_CONFIDENCE).filterBounds(district_ee).size().getInfo
+    log(f"  cross-check: counting buildings in the district directly in Earth Engine "
+        f"(up to {earth.REQUEST_LIMIT_S / 60:g} min) ...")
+    count, status = direct_count(query)
+    if status != "ok":
+        log(f"  cross-check: {status}; carrying on with the grid count")
+    meta = json.loads(meta_path.read_text())
+    meta.update({"direct_count_buildings_in_district": count, "cross_check": status})
+    meta_path.write_text(json.dumps(meta, indent=2) + "\n")
 
 
 def cell_centres(counts: np.ndarray, transform, crs: str):
@@ -397,7 +441,7 @@ def main(argv=None) -> None:
     buffer_km = float(json.loads((out_dir / "run.json").read_text())["settings"]["analysis_buffer_km"])
 
     counts, transform, crs, grid_meta = load_building_grid(
-        args.state, args.district, district, analysis, buffer_km, data_dir)
+        args.state, args.district, district, analysis, buffer_km, data_dir, out_dir / "tiles" / "buildings")
     rows, cols, centres = cell_centres(counts, transform, crs)
     b_all = counts[0][rows, cols].astype(int)
     b_in = counts[1][rows, cols].astype(int)
@@ -564,6 +608,8 @@ def main(argv=None) -> None:
           f" in {int(in_d.sum()):,} cells of {CELL_M} m")
     if grid_meta.get("direct_count_buildings_in_district") is not None:
         print(f"  (direct Earth Engine count: {grid_meta['direct_count_buildings_in_district']:,})")
+    elif grid_meta.get("cross_check"):
+        print(f"  (direct Earth Engine cross-check: {grid_meta['cross_check']})")
     for s in SETTLEMENT_STATUSES:
         print(f"  {s:<22}{by_status[s]:>10,} buildings ({100 * by_status[s] / max(total, 1):5.1f}%)"
               f"{cells_by_status[s]:>8,} cells")

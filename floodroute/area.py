@@ -68,7 +68,7 @@ def district_polygon(state: str, district: str, data_dir: Path = DATA_DIR):
     log(f"Fetching the {district} boundary from {earth.GAUL_LEVEL2} (cached afterwards) ...")
     init_earth_engine(load_project())
     try:
-        geom = earth.find_district(state, district).getInfo()
+        geom = earth.get_info(earth.find_district(state, district), f"fetching the {district} boundary")
     except earth.DistrictNotFound as e:
         sys.exit(str(e))
     save_district(path, geom, state, district, earth.GAUL_LEVEL2)
@@ -178,6 +178,7 @@ def country_part(state: str, district: str, analysis, buffer_km: float, data_dir
 
     import ee
 
+    from . import earth
     from .flood import init_earth_engine, load_project
 
     log(f"Fetching the {COUNTRY} border near {district} from {GAUL_LEVEL1} (cached afterwards) ...")
@@ -186,7 +187,8 @@ def country_part(state: str, district: str, analysis, buffer_km: float, data_dir
     rect = ee.Geometry.Rectangle([w - 0.01, s - 0.01, e + 0.01, n + 0.01], None, False)
     states = (ee.FeatureCollection(GAUL_LEVEL1).filter(ee.Filter.eq("GAUL0_NAME", COUNTRY))
               .filterBounds(rect))
-    geom = states.union(1).geometry().intersection(rect, ee.ErrorMargin(1)).getInfo()
+    geom = earth.get_info(states.union(1).geometry().intersection(rect, ee.ErrorMargin(1)),
+                          f"fetching the {COUNTRY} border")
     geom = shapely.make_valid(shape(geom))
     save_district(path, mapping(geom), state, district, COUNTRY_BOUNDARY)
     return geom

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+import threading
 
 import ee
 
@@ -21,6 +22,43 @@ SMOOTH_RADIUS_M = 50  # focal_mean circle radius, metres
 PERMANENT_MONTHS = 10  # JRC seasonality >= this is permanent water, removed
 MIN_CONNECTED_PX = 8  # keep patches of at least this many connected pixels
 MAX_SLOPE_DEG = 5  # drop steeper pixels (radar shadow)
+
+# A single Earth Engine request (getInfo, getAsset, getDownloadURL) that has not answered in this long is
+# given up. Earth Engine stops interactive computations after about 5 minutes itself, but a connection
+# can hang without ever returning that error.
+REQUEST_LIMIT_S = 300
+
+
+class RequestTimeout(TimeoutError):
+    """An Earth Engine request did not answer within the time limit."""
+
+
+def call_with_limit(fn, what: str, limit_s: float | None = None):
+    """fn() with a time limit: its result, its exception, or RequestTimeout. The call runs in a daemon
+    thread, so a request that never returns is abandoned (it cannot be cancelled) and does not block exit."""
+    limit_s = REQUEST_LIMIT_S if limit_s is None else limit_s
+    box: dict = {}
+
+    def target():
+        try:
+            box["value"] = fn()
+        except BaseException as e:  # handed to the caller
+            box["error"] = e
+
+    t = threading.Thread(target=target, name=f"ee: {what}", daemon=True)
+    t.start()
+    t.join(limit_s)
+    if t.is_alive():
+        raise RequestTimeout(f"{what}: no answer from Earth Engine within {limit_s / 60:g} min")
+    if "error" in box:
+        raise box["error"]
+    return box.get("value")
+
+
+def get_info(obj, what: str, limit_s: float | None = None):
+    """obj.getInfo() with the time limit (see call_with_limit)."""
+    return call_with_limit(obj.getInfo, what, limit_s)
+
 
 SCENE_PROPS = [
     "system:index",
@@ -45,14 +83,12 @@ def closest_names(name: str, candidates: list[str], n: int = 5) -> list[str]:
 def find_district(state: str, district: str) -> ee.Geometry:
     gaul = ee.FeatureCollection(GAUL_LEVEL2)
     in_state = gaul.filter(ee.Filter.eq("GAUL1_NAME", state))
-    names = in_state.aggregate_array("GAUL2_NAME").distinct().getInfo()
+    names = get_info(in_state.aggregate_array("GAUL2_NAME").distinct(), "listing GAUL district names")
 
     if not names:
-        states = (
-            gaul.filter(ee.Filter.eq("GAUL0_NAME", "India"))
-            .aggregate_array("GAUL1_NAME")
-            .distinct()
-            .getInfo()
+        states = get_info(
+            gaul.filter(ee.Filter.eq("GAUL0_NAME", "India")).aggregate_array("GAUL1_NAME").distinct(),
+            "listing GAUL state names",
         )
         raise DistrictNotFound(
             f"State '{state}' not found in {GAUL_LEVEL2} (GAUL1_NAME). "
@@ -88,7 +124,7 @@ def fetch_scene_rows(s1: ee.ImageCollection, before: Window, after: Window) -> d
             .get("list")
         )
 
-    return ee.Dictionary({"before": rows(before), "after": rows(after)}).getInfo()
+    return get_info(ee.Dictionary({"before": rows(before), "after": rows(after)}), "listing Sentinel-1 scenes")
 
 
 def select_images(s1, before: Window, after: Window, fetch=fetch_scene_rows) -> Selection:
@@ -126,12 +162,15 @@ def selected_collections(s1, sel: Selection, before: Window, after: Window):
 
 def check_collections_match(before_images, after_images, sel: Selection) -> None:
     """Guard: the Earth Engine collections must hold exactly the images chosen in Python."""
-    got = ee.Dictionary(
-        {
-            "before": before_images.aggregate_array("system:index"),
-            "after": after_images.aggregate_array("system:index"),
-        }
-    ).getInfo()
+    got = get_info(
+        ee.Dictionary(
+            {
+                "before": before_images.aggregate_array("system:index"),
+                "after": after_images.aggregate_array("system:index"),
+            }
+        ),
+        "checking the chosen images",
+    )
     want_before = sorted(s.image_id for s in sel.before_scenes)
     want_after = sorted(s.image_id for s in sel.after_scenes)
     if sorted(got["before"]) != want_before or sorted(got["after"]) != want_after:
