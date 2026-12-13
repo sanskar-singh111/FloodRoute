@@ -81,7 +81,9 @@ def _looks_too_large(message: str) -> bool:
     return any(h in m for h in TOO_LARGE_HINTS)
 
 
-DOWNLOAD_TIMEOUT_S = (60, 300)  # connect, read: a tile that sends nothing for 5 min is split
+DOWNLOAD_TIMEOUT_S = (60, 900)  # connect, read: as before; a tile that sends nothing for 15 min is split
+# (a tile download is not held to earth.REQUEST_LIMIT_S: the building count image takes Earth Engine
+# more than 5 min per tile whatever its size, because filtering the footprints dominates)
 
 
 def _fetch_tile(image: ee.Image, grid: Grid, col: int, row: int, w: int, h: int, path: Path):
