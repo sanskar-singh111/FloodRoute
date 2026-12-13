@@ -109,7 +109,7 @@ The Gandak reached a record level at Bagaha and breached the Champaran embankmen
 | Long detour (dry route over 1.5x) | 45,512 |
 | Largest cut-off group | 1,773 buildings near 27.099, 83.962, sealed by 2 flooded roads |
 
-In this run, the four trans-Gandak blocks (Piprasi, Madhubani, Bhitaha and Thakrahan), between the Gandak and the Uttar Pradesh border, hold 94% of the long-detour buildings and 45% of the cut-off buildings; the largest cut-off group (1,773 buildings) is in Piprasi. The block boundaries are OpenStreetMap administrative boundaries at admin level 6; [`scripts/trans_gandak_check.py`](scripts/trans_gandak_check.py) reproduces these numbers from the run folder and draws the map below.
+In this run, the four trans-Gandak blocks (Piprasi, Madhubani, Bhitaha and Thakrahan), mostly between the Gandak and the Uttar Pradesh border, hold 94% of the long-detour buildings and 45% of the cut-off buildings; the largest cut-off group (1,773 buildings) is in Piprasi. The block boundaries are OpenStreetMap administrative boundaries at admin level 6; [`scripts/trans_gandak_check.py`](scripts/trans_gandak_check.py) reproduces these numbers from the run folder and draws the map below.
 
 ![West Champaran: cut-off and long-detour buildings and the trans-Gandak blocks](docs/img/trans_gandak.png)
 
