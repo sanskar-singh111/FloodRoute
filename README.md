@@ -109,6 +109,10 @@ The Gandak reached a record level at Bagaha and breached the Champaran embankmen
 | Long detour (dry route over 1.5x) | 45,512 |
 | Largest cut-off group | 1,773 buildings near 27.099, 83.962, sealed by 2 flooded roads |
 
+The cut-off and long-detour areas include the trans-Gandak blocks (Piprasi, Madhubani, Bhitaha and Thakraha), west of the river, which are cut off from Bettiah when the Gandak floods.
+
+About 40 to 44% of the 29 Sep new water lies more than 3 km from the main Gandak and may be rainwater standing in fields, so some of the road blocks and cut-offs above may come from standing rain rather than the river flood. This has not been verified.
+
 The road network leaves out 807 km² of the 5 km buffer that lies in Nepal. The direct building cross-check in Earth Engine timed out, so the count is the 100 m grid's. Full numbers are in `outputs/Pashchimi_Champaran_2026-09-29/summary.md` when you run it, and in `demo/west_champaran/`.
 
 **The breach-point check was inconclusive on both passes.** Within 2 km of each village centre, the share of land with new water was no higher than the district average, on both passes:
