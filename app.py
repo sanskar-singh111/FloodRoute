@@ -142,30 +142,57 @@ def place_options(places: list[dict]) -> dict[str, dict]:
 
 # ---------------------------------------------------------------- page
 
-st.set_page_config(page_title="FloodRoute", layout="wide")
+st.set_page_config(page_title="FloodRoute", layout="wide", initial_sidebar_state="auto")
 choices = districts()
 if not choices:
     st.error("No district data in demo/. Make some with scripts/make_demo.py.")
     st.stop()
-folder = st.sidebar.selectbox("District", list(choices), format_func=choices.get, index=0)
-meta = load_json(folder, "demo.json")
-after_day, before_day = day(meta["after_date"]), day(meta["before_date"], year=False)
 
-st.set_page_config(page_title=f"FloodRoute: {meta['name']}, {after_day}", layout="wide")
 st.markdown(
     """
     <style>
-    .block-container {padding-top: 2.2rem; padding-bottom: 1rem; max-width: 1500px;}
-    h1 {font-size: 1.55rem !important; font-weight: 600 !important; margin-bottom: 0 !important;}
-    .sub {color: #555; font-size: 0.95rem; margin-bottom: 0.8rem;}
+    .block-container {padding-top: 1.6rem; padding-bottom: 1rem; max-width: 1500px;}
+    @media (max-width: 640px) {.block-container {padding-top: 3.4rem;}}
+    .brand {font-size: 0.78rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase;
+            color: #1f5f99; margin-bottom: 0.15rem;}
+    h1 {font-size: 1.6rem !important; font-weight: 650 !important; margin: 0 !important; padding: 0 !important;
+        line-height: 1.25 !important;}
+    .meta {color: #555; font-size: 0.9rem; margin: 0.35rem 0 0.2rem 0; line-height: 1.6;}
+    .meta span {white-space: nowrap;}
+    .meta span + span:before {content: "·"; margin: 0 8px; color: #b0b0b0;}
+    @media (max-width: 640px) {.meta span {display: block;} .meta span + span:before {content: none;}}
+    .tiles {display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0.9rem 0 1.1rem 0;}
+    @media (max-width: 820px) {.tiles {grid-template-columns: repeat(2, minmax(0, 1fr));}}
+    .tile {background: #fff; border: 1px solid #e3e5e8; border-radius: 6px; padding: 11px 14px 12px 14px;}
+    .tile .tl {font-size: 0.74rem; color: #555; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;}
+    .tile .tv {font-size: 1.75rem; font-weight: 650; color: #1d1d1f; font-variant-numeric: tabular-nums;
+               line-height: 1.2; margin-top: 3px;}
+    .tile .tv small {font-size: 1rem; font-weight: 600; color: #444; margin-left: 3px;}
+    .tile .ts {font-size: 0.82rem; color: #666; margin-top: 2px;}
     table.kv {border-collapse: collapse; width: 100%; font-size: 0.9rem; border: none !important;}
     table.kv tr {border: none !important; background: none !important;}
-    table.kv td {padding: 4px 0 !important; border: none !important; border-bottom: 1px solid #e6e6e6 !important;
+    table.kv td {padding: 5px 0 !important; border: none !important; border-bottom: 1px solid #e6e6e6 !important;
                  vertical-align: top;}
     table.kv td.v {text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-left: 10px;}
-    .sec {font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: #666;
-          margin: 1.1rem 0 0.3rem 0; font-weight: 600;}
-    .note {font-size: 0.82rem; color: #555; line-height: 1.4;}
+    .sec {font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: #666;
+          margin: 1.0rem 0 0.3rem 0; font-weight: 600;}
+    .note {font-size: 0.84rem; color: #555; line-height: 1.45;}
+    .place {font-size: 1.15rem; font-weight: 650; margin: 0.4rem 0 0.35rem 0;}
+    .badge {display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.78rem; font-weight: 600;
+            color: #fff; letter-spacing: 0.02em;}
+    .bars {display: grid; grid-template-columns: 6.6rem 1fr 4.6rem; gap: 8px 10px; align-items: center;
+           margin: 0.9rem 0 0.5rem 0; font-size: 0.88rem;}
+    .bars .bar {height: 12px; background: #eef0f3; border-radius: 3px; overflow: hidden;}
+    .bars .bar span {display: block; height: 100%;}
+    .bars .bv {text-align: right; font-variant-numeric: tabular-nums; font-weight: 600;}
+    .ratio {font-size: 0.9rem; margin: 0.2rem 0 0.6rem 0;}
+    .minis {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0.5rem 0 0.8rem 0;}
+    .mini {border: 1px solid #e3e5e8; border-radius: 6px; padding: 8px 10px;}
+    .mini .tl {font-size: 0.72rem; color: #555; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;}
+    .mini .tv {font-size: 1.35rem; font-weight: 650; font-variant-numeric: tabular-nums;}
+    ol.steps {padding-left: 1.2rem; margin: 0.4rem 0 0.6rem 0; font-size: 0.88rem; line-height: 1.45;}
+    ol.steps li {margin-bottom: 0.45rem;}
+    ol.steps b {color: #1d1d1f;}
     .legend {font-size: 0.82rem; color: #333; line-height: 1.9;}
     .legend span.sw {display: inline-block; width: 14px; height: 10px; margin: 0 5px 0 0;
                      vertical-align: middle; border: 1px solid rgba(0,0,0,0.15);}
@@ -174,11 +201,21 @@ st.markdown(
     .legend span.dot {display: inline-block; width: 9px; height: 9px; border-radius: 50%;
                       margin: 0 5px 0 0; vertical-align: middle;}
     .legend .item {margin-right: 14px; white-space: nowrap;}
-    .footer {font-size: 0.78rem; color: #666; border-top: 1px solid #e0e0e0; margin-top: 1.2rem; padding-top: 0.6rem;}
+    .footer {font-size: 0.76rem; color: #666; border-top: 1px solid #e0e0e0; margin-top: 1.4rem; padding-top: 0.6rem;
+             line-height: 1.6;}
     </style>
     """,
     unsafe_allow_html=True,
 )
+
+# ---------------------------------------------------------------- header
+
+head_l, head_r = st.columns([3.2, 1], vertical_alignment="bottom")
+with head_r:
+    folder = st.selectbox("District", list(choices), format_func=choices.get, index=0)
+meta = load_json(folder, "demo.json")
+after_day, before_day = day(meta["after_date"]), day(meta["before_date"], year=False)
+st.set_page_config(page_title=f"FloodRoute: {meta['name']}, {after_day}", layout="wide")
 
 run = load_json(folder, "run.json")
 access = load_json(folder, "access.json")
@@ -187,40 +224,75 @@ acc = load_json(folder, "accuracy.json")
 places = load_json(folder, "places.geojson")["features"]
 base = access["base"]
 base_name = meta["base_name"]
-event = f"Flood event of {day(meta['event_date'])}. " if meta.get("event_date") else ""
 
-st.markdown(f"<h1>FloodRoute: flood water and road access in {meta['name']}, {meta['state']}</h1>",
+with head_l:
+    st.markdown('<div class="brand">FloodRoute</div>', unsafe_allow_html=True)
+    st.markdown(f"<h1>Flood water and road access in {meta['name']}, {meta['state']}</h1>",
+                unsafe_allow_html=True)
+meta_items = []
+if meta.get("event_date"):
+    meta_items.append(f"Flood of {day(meta['event_date'])}")
+meta_items += [f"Sentinel-1 radar, {after_day} vs {day(meta['before_date'])}", f"Base: {base_name}",
+               "Radar estimate, not checked on the ground"]
+st.markdown('<div class="meta">' + "".join(f"<span>{m}</span>" for m in meta_items) + "</div>",
             unsafe_allow_html=True)
+
+# ---------------------------------------------------------------- key numbers
+
+ha = run["areas_ha"]
+km = access["roads"]["all_roads_km"]
+main_km = access["roads"]["main_roads_km"]
+b = sett["buildings_in_district"]["by_status"]
+total_b = sett["buildings_in_district"]["total"]
+top = sett["largest_cut_off_cluster"]
+
+
+def tile(label: str, value: str, sub: str, colour) -> str:
+    return (f'<div class="tile" style="border-top:3px solid {rgb(colour)}"><div class="tl">{label}</div>'
+            f'<div class="tv">{value}</div><div class="ts">{sub}</div></div>')
+
+
 st.markdown(
-    f'<div class="sub">{event}Sentinel-1 radar of {after_day}, compared with {day(meta["before_date"])}. '
-    "Roads from OpenStreetMap, buildings from Google Open Buildings (mapped in 2023). "
-    "Radar estimate, not checked on the ground.</div>",
+    '<div class="tiles">'
+    + tile("Buildings cut off", f"{b['cut_off']:,}", f"no dry road from {base_name}", CELL_STATUSES["cut_off"][1])
+    + tile("Long detour", f"{b['long_detour']:,}", "buildings, dry route over 1.5x as long",
+           CELL_STATUSES["long_detour"][1])
+    + tile("Roads likely blocked", f"{km['likely_blocked']:,.0f}<small>km</small>",
+           f"{km['likely_blocked'] / km['total']:.1%} of {km['total']:,.0f} km of road", ROAD["likely_blocked"])
+    + tile("New flood water", f"{ha['new_water']:,.0f}<small>ha</small>", f"since {before_day}", NEW)
+    + "</div>",
     unsafe_allow_html=True,
 )
 
-# ---------------------------------------------------------------- controls (sidebar)
+# ---------------------------------------------------------------- controls
 
 with st.sidebar:
-    st.markdown('<div class="sec">Layers</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sec" style="margin-top:0">Map layers</div>', unsafe_allow_html=True)
     show_water = st.checkbox("Surface water", True)
     show_new = st.checkbox(f"New water since {before_day}", True)
     show_roads = st.checkbox("Roads by status", True)
-    show_cells = st.checkbox("Settlement cells by status", True)
+    show_cells = st.checkbox("Building cells by status", True)
     show_base = st.checkbox(f"Base ({base_name})", True)
-    st.markdown('<div class="sec">Settlement cells to show</div>', unsafe_allow_html=True)
-    cell_statuses = [
-        s for s, (label, _, default) in CELL_STATUSES.items()
-        if st.checkbox(label, default, key=f"cell_{s}", disabled=not show_cells)
-    ] if show_cells else []
-    st.markdown('<div class="note">Each cell is 100 m by 100 m and holds at least one building. '
-                "Reachable cells are off by default to keep the map readable.</div>", unsafe_allow_html=True)
+    with st.expander("Building cells to show", expanded=False):
+        cell_statuses = [
+            s for s, (label, _, default) in CELL_STATUSES.items()
+            if st.checkbox(label, default, key=f"cell_{s}", disabled=not show_cells)
+        ] if show_cells else []
+        st.markdown('<div class="note">Each cell is 100 m by 100 m and holds at least one building. '
+                    "Reachable cells are off by default to keep the map readable.</div>", unsafe_allow_html=True)
 
-    st.markdown('<div class="sec">Route to a place</div>', unsafe_allow_html=True)
+col_map, col_side = st.columns([2.5, 1], gap="large")
+
+with col_side:
+    tab_route, tab_numbers, tab_acc, tab_how = st.tabs(["Route", "Numbers", "Accuracy", "Method"])
+
+with tab_route:
     opts = place_options(places)
     labels = ["(none)"] + list(opts)
     default = next((i for i, k in enumerate(labels)
                     if k in opts and opts[k]["properties"]["osm_id"] == meta.get("default_place")), 0)
-    choice = st.selectbox("OSM village, hamlet or town", labels, index=default, key=f"place_{folder}")
+    choice = st.selectbox("Route to a village or town (OpenStreetMap)", labels, index=default,
+                          key=f"place_{folder}")
     picked = opts.get(choice)
 
 # ---------------------------------------------------------------- layers
@@ -305,12 +377,10 @@ deck = pdk.Deck(
                                         "border": "1px solid #ccc", "padding": "6px"}},
 )
 
-# ---------------------------------------------------------------- layout
-
-col_map, col_side = st.columns([2.6, 1], gap="medium")
+# ---------------------------------------------------------------- map
 
 with col_map:
-    st.pydeck_chart(deck, height=640, width="stretch")
+    st.pydeck_chart(deck, height=620, width="stretch")
 
     def item(html: str) -> str:
         return f'<span class="item">{html}</span>'
@@ -329,66 +399,64 @@ with col_map:
                    for s, (label, c, _) in CELL_STATUSES.items() if s in cell_statuses]
     st.markdown(f'<div class="legend">{"".join(legend)}</div>', unsafe_allow_html=True)
     if cell_legend:
-        st.markdown(f'<div class="legend"><b>Settlement cells:</b> {"".join(cell_legend)}</div>',
+        st.markdown(f'<div class="legend"><b>Building cells:</b> {"".join(cell_legend)}</div>',
                     unsafe_allow_html=True)
 
-    t, g = acc["test"], acc.get("golaghat_chips")
-    st.markdown('<div class="sec">Accuracy of the water map</div>', unsafe_allow_html=True)
-    if g:
-        local = (f'on the 11 chips that touch Golaghat (2016), precision {g["precision"]:.2f} / '
-                 f'recall {g["recall"]:.2f}. <b>Conservative estimate, likely an undercount:</b> the radar misses '
-                 "about 4 in 10 water pixels here")
-    else:
-        local = ("not scored in this district. <b>Treat it as a conservative estimate, likely an undercount:</b> "
-                 "around Golaghat the radar missed about 4 in 10 water pixels")
-    st.markdown(
-        f'<div class="note">Scored on hand-labelled Sen1Floods11 chips: test IoU {t["iou"]:.2f}; {local}, '
-        "and buildings built after 2023 are not counted.</div>",
-        unsafe_allow_html=True,
-    )
+# ---------------------------------------------------------------- side panel
 
-with col_side:
-    if route_info is not None:
+STATUS_COLOUR = {"cut_off": CELL_STATUSES["cut_off"][1], "long_detour": CELL_STATUSES["long_detour"][1],
+                 "reachable": CELL_STATUSES["reachable"][1]}
+
+
+def table(rows):
+    return '<table class="kv">' + "".join(f'<tr><td>{k}</td><td class="v">{v}</td></tr>' for k, v in rows) + "</table>"
+
+
+with tab_route:
+    if route_info is None:
+        st.markdown('<div class="note">Pick a village or town to draw its normal route and its dry route '
+                    f"from {base_name}.</div>", unsafe_allow_html=True)
+    else:
         p = route_info
-        st.markdown(f'<div class="sec" style="margin-top:0">Route to {p["name"]}</div>', unsafe_allow_html=True)
-        rows = [("Status", PLACE_STATUS_LABEL.get(p["status"], p["status"]))]
+        colour = STATUS_COLOUR.get(p["status"], [115, 115, 115])
+        st.markdown(f'<div class="place">{p["name"]}</div>'
+                    f'<span class="badge" style="background:{rgb(colour)}">'
+                    f'{PLACE_STATUS_LABEL.get(p["status"], p["status"])}</span>', unsafe_allow_html=True)
         if p["normal_km"] is not None:
-            rows.append(("Normal route", f'{p["normal_km"]:.1f} km'))
-            if p["dry_km"] is not None:
-                rows.append(("Dry route", f'{p["dry_km"]:.1f} km'))
-                rows.append(("Dry / normal", f'{p["dry_km"] / p["normal_km"]:.2f}x' if p["normal_km"] else "1.00x"))
+            n, d = p["normal_km"], p["dry_km"]
+            top_km = max(n, d or 0) or 1
+            rows = (f'<div>Normal route</div><div class="bar"><span style="width:{n / top_km * 100:.1f}%;'
+                    f'background:{rgb(NORMAL_ROUTE)}"></span></div><div class="bv">{n:.1f} km</div>')
+            if d is not None:
+                rows += (f'<div>Dry route</div><div class="bar"><span style="width:{d / top_km * 100:.1f}%;'
+                         f'background:{rgb(DRY_ROUTE)}"></span></div><div class="bv">{d:.1f} km</div>')
             else:
-                rows.append(("Dry route", "none"))
+                rows += '<div>Dry route</div><div class="bar"></div><div class="bv">none</div>'
+            st.markdown(f'<div class="bars">{rows}</div>', unsafe_allow_html=True)
+            if d is not None and n:
+                st.markdown(f'<div class="ratio">The dry route is <b>{d / n:.2f}x</b> as long.</div>',
+                            unsafe_allow_html=True)
+            elif d is None:
+                st.markdown('<div class="ratio">No dry road route: every way in crosses a road marked '
+                            "likely blocked.</div>", unsafe_allow_html=True)
         if p["route_uses_unknown_roads"]:
-            rows.append(("Note", "uses roads with no radar data"))
-        st.markdown('<table class="kv">' + "".join(f'<tr><td>{k}</td><td class="v">{v}</td></tr>' for k, v in rows)
-                    + "</table>", unsafe_allow_html=True)
+            st.markdown('<div class="note">This route uses roads with no radar data.</div>', unsafe_allow_html=True)
         st.markdown(f'<div class="note">From the base ({base_name}), shortest by length. '
                     "The dry route avoids every road marked likely blocked.</div>", unsafe_allow_html=True)
 
-    ha = run["areas_ha"]
-    km = access["roads"]["all_roads_km"]
-    main_km = access["roads"]["main_roads_km"]
-    b = sett["buildings_in_district"]["by_status"]
-    total_b = sett["buildings_in_district"]["total"]
-    top = sett["largest_cut_off_cluster"]
-
-    def table(rows):
-        return '<table class="kv">' + "".join(f'<tr><td>{k}</td><td class="v">{v}</td></tr>' for k, v in rows) + "</table>"
-
-    st.markdown('<div class="sec">Water, inside the district</div>', unsafe_allow_html=True)
+with tab_numbers:
+    st.markdown('<div class="sec" style="margin-top:0.4rem">Water, inside the district</div>',
+                unsafe_allow_html=True)
     st.markdown(table([
         (f"Surface water on {day(meta['after_date'], year=False)}", f"{ha['surface_water_after']:,.0f} ha"),
         (f"New water since {before_day}", f"{ha['new_water']:,.0f} ha"),
         ("No radar data", f"{ha['no_radar_data']:,.0f} ha ({ha['no_radar_data'] / ha['district']:.1%})"),
     ]), unsafe_allow_html=True)
-
     st.markdown('<div class="sec">Roads, inside the district</div>', unsafe_allow_html=True)
     st.markdown(table([
         ("Likely blocked", f"{km['likely_blocked']:,.0f} of {km['total']:,.0f} km ({km['likely_blocked'] / km['total']:.1%})"),
         ("Main roads likely blocked", f"{main_km['likely_blocked']:,.0f} of {main_km['total']:,.0f} km"),
     ]), unsafe_allow_html=True)
-
     st.markdown('<div class="sec">Buildings, inside the district</div>', unsafe_allow_html=True)
     st.markdown(table([
         ("In flood water", f"{b['in_flood_water']:,}"),
@@ -406,6 +474,45 @@ with col_side:
         group = "No building is cut off from the base."
     st.markdown(f'<div class="note">"Side unknown": the building joins its road inside the water, so the tool '
                 f'cannot tell which side it is on. {group}</div>', unsafe_allow_html=True)
+
+with tab_acc:
+    t, g = acc["test"], acc.get("golaghat_chips")
+    minis = [("Test F1", f'{t["f1"]:.2f}'), ("Test IoU", f'{t["iou"]:.2f}')]
+    if g:
+        minis += [("Precision here", f'{g["precision"]:.2f}'), ("Recall here", f'{g["recall"]:.2f}')]
+    st.markdown('<div class="minis">' + "".join(f'<div class="mini"><div class="tl">{k}</div>'
+                                                 f'<div class="tv">{v}</div></div>' for k, v in minis) + "</div>",
+                unsafe_allow_html=True)
+    if g:
+        local = (f'On the 11 chips that touch Golaghat (2016), precision is {g["precision"]:.2f} and recall '
+                 f'{g["recall"]:.2f}: when the map says water it is usually right, but it misses about 4 in 10 '
+                 "water pixels.")
+    else:
+        local = ("Not scored in this district. Around Golaghat the radar missed about 4 in 10 water pixels, so "
+                 "treat the numbers the same way.")
+    st.markdown(f'<div class="note">Water detection scored on hand-labelled Sen1Floods11 test chips. {local} '
+                "<b>Conservative estimate, likely an undercount.</b> Buildings built after 2023 are not counted."
+                "</div>", unsafe_allow_html=True)
+
+with tab_how:
+    st.markdown(
+        f"""
+        <ol class="steps">
+        <li><b>Radar images.</b> Sentinel-1 radar sees through monsoon clouds. One image before the flood
+        ({day(meta['before_date'])}) and one after ({after_day}), on the same orbit track.</li>
+        <li><b>Flood water.</b> Pixels that turn dark are water. Permanent rivers, steep slopes and tiny
+        specks are removed.</li>
+        <li><b>Roads.</b> OpenStreetMap roads with 40 m or more of continuous water are marked likely blocked.</li>
+        <li><b>Access.</b> Shortest routes from the base ({base_name}), with and without the blocked roads.
+        No dry route means cut off.</li>
+        <li><b>Buildings.</b> Google Open Buildings (2023), counted in 100 m cells, show how many places are
+        affected.</li>
+        </ol>
+        <div class="note">Built for plains river floods, not hill flash floods or landslides. Code and method:
+        <a href="https://github.com/sanskar-singh111/FloodRoute" target="_blank">github.com/sanskar-singh111/FloodRoute</a>.</div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 st.markdown(
     """
